@@ -132,7 +132,7 @@ const sharedConfigs: FlatConfigItem[] = [
   {
     name: "photon/base",
     rules: {
-      // Restate handlers and migrations await in order on purpose (1,094 biome-ignore comments say so).
+      // Restate handlers and migrations await in order on purpose (1,094 suppression comments in the pilots say so).
       "no-await-in-loop": "off",
       // `if (value)` on an optional string means "set and not empty" in our env, header and query checks.
       "typescript/strict-boolean-expressions": [

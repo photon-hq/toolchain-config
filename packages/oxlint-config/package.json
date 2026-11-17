@@ -8,9 +8,6 @@
     "url": "https://github.com/photon-hq/toolchain-configs.git",
     "directory": "packages/oxlint-config"
   },
-  "bin": {
-    "photon-biome-ignore-codemod": "./dist/codemod.mjs"
-  },
   "files": [
     "dist"
   ],
@@ -26,7 +23,7 @@
     "registry": "https://npm.pkg.github.com"
   },
   "scripts": {
-    "build": "tsdown src/index.ts src/codemod.ts --dts --platform node"
+    "build": "tsdown src/index.ts --dts --platform node"
   },
   "dependencies": {
     "@eslint-community/eslint-plugin-eslint-comments": "4.8.1",

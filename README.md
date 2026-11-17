@@ -4,7 +4,7 @@ Photon's shared lint and format configs. They replace Biome with Oxlint and Oxfm
 
 | Package | What it gives you |
 | --- | --- |
-| `@photon-hq/oxlint-config` | `photon(options)`: Ultracite 8.2.1's Oxlint preset (core and vitest), pinned, with Photon's project types, file roles and extra plugins, as named flat config objects. Also the `photon-biome-ignore-codemod` CLI. |
+| `@photon-hq/oxlint-config` | `photon(options)`: Ultracite 8.2.1's Oxlint preset (core and vitest), pinned, with Photon's project types, file roles and extra plugins, as named flat config objects. |
 | `@photon-hq/oxfmt-config` | Ultracite's Oxfmt preset with Biome-style import sorting. |
 | `@photon-hq/vp-config` | `photon(options)`: the whole Vite+ config, with the same lint objects, the Oxfmt preset, `staged` and `test`. |
 
@@ -122,13 +122,7 @@ Photon uses tsgo, the TypeScript 7 native compiler, wherever we choose the tool:
 
 ## Move off Biome
 
-`photon-biome-ignore-codemod` rewrites `biome-ignore` comments in git-tracked files to `oxlint-disable` comments and keeps the reason. Then it runs Oxlint and drops the directives that suppress nothing, for example for rules this preset turns off.
-
-```sh
-pnpm exec photon-biome-ignore-codemod --check      # report only
-pnpm exec photon-biome-ignore-codemod              # rewrite and prune
-pnpm exec photon-biome-ignore-codemod --oxlint "vp lint"
-```
+The codemod that turns `biome-ignore` comments into `oxlint-disable` comments is not in these packages. A follow-up PR adds it as a private workspace package that migrations run from a checkout of this repository.
 
 ## Develop
 
