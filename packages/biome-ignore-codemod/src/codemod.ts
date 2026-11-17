@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { execFileSync, spawnSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { render, rewrite } from "./biome-ignore.ts";
@@ -34,13 +34,13 @@ if (values.help === true) {
 }
 
 const SOURCE = /\.(?:[cm]?[jt]sx?|astro|svelte|vue)$/;
-const files = execFileSync(
-  "git",
-  ["ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-  { encoding: "utf-8", maxBuffer: 256 * 1024 * 1024 }
-)
+const files = execFileSync("git", ["ls-files", "-z", "--cached"], {
+  encoding: "utf-8",
+  maxBuffer: 256 * 1024 * 1024,
+})
   .split("\0")
-  .filter((file) => SOURCE.test(file));
+  // The index still lists a tracked file that was deleted from the working tree.
+  .filter((file) => SOURCE.test(file) && existsSync(file));
 
 const outcomes: Outcome[] = [];
 const written = new Map<

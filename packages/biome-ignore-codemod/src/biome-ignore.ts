@@ -35,6 +35,8 @@ const kinds: Record<string, Directive["kind"]> = {
 };
 
 interface Parsed extends Omit<Directive, "line"> {
+  /** A biome-ignore-all: off for the whole file. */
+  all: boolean;
   ownLine: boolean;
   outcomes: Outcome[];
   unhandled: boolean;
@@ -94,6 +96,7 @@ const parse = (line: string): Parsed | undefined => {
   if (QUOTE.test(prefix.replaceAll(STRINGS, ""))) {
     return undefined;
   }
+  const kind = match.groups?.kind ?? "";
   const isBlock = match.groups?.opener !== "//";
   const text = rest.slice(colon + 1).trim();
   const end = text.indexOf("*/");
@@ -102,8 +105,9 @@ const parse = (line: string): Parsed | undefined => {
   const closed = closer === "*/" || closer === "*/}";
   const { keep, outcomes, rules } = mapTokens(tokens, isBlock && !closed);
   return {
+    all: kind === "-all",
     closer: closed ? ` ${closer}` : "",
-    kind: kinds[match.groups?.kind ?? ""] ?? "disable-next-line",
+    kind: kinds[kind] ?? "disable-next-line",
     opener: isBlock ? "/*" : "//",
     outcomes,
     ownLine: prefix.trim() === "" || prefix.trim() === "{",
@@ -117,28 +121,67 @@ const parse = (line: string): Parsed | undefined => {
 export const render = (d: Omit<Directive, "line">): string =>
   `${d.prefix}${d.opener} oxlint-${d.kind} ${d.rules.join(", ")}${d.reason === "" || d.kind === "enable" ? "" : ` -- ${d.reason}`}${d.closer}`;
 
+// An Oxlint or ESLint next-line directive already in the file. A new directive above it would suppress it, not the code.
+const NEXT_LINE = /\b(?:oxlint|eslint)-disable-next-line\b/;
+
+const isCommentLine = (line: string, parsed: Parsed | undefined): boolean =>
+  line.trim() === "" ||
+  ((parsed === undefined || parsed.unhandled) && COMMENT_ONLY.test(line));
+
+const opensBlock = (line: string): boolean =>
+  !line.trim().startsWith("//") &&
+  line.lastIndexOf("/*") > line.lastIndexOf("*/");
+
+// A line inside a multi-line block comment keeps it open, closes it, or closes it with code after the comment.
+const blockEnd = (line: string): "closed" | "code" | "open" => {
+  const close = line.indexOf("*/");
+  if (close === -1) {
+    return "open";
+  }
+  return line
+    .slice(close + 2)
+    .replace(/^\}/, "")
+    .trim() === ""
+    ? "closed"
+    : "code";
+};
+
 /**
  * Biome suppresses the next node, Oxlint the next line. Moves past blank and
- * comment lines to the code line, merging biome-ignore comments on the way.
+ * comment lines to the code line, merging biome-ignore comments and keeping
+ * range comments in place on the way. blocked: the directive can't go right
+ * above the code, because a comment ends on the code line or a next-line
+ * directive is already in the way.
  */
 const mergeUntilCode = (
   lines: string[],
   start: number,
-  first: Parsed,
-  outcomes: Outcome[]
-): { between: string[]; end: number; reason: string; rules: string[] } => {
+  first: Parsed
+): {
+  between: (Parsed | string)[];
+  blocked: boolean;
+  end: number;
+  outcomes: Outcome[];
+  reason: string;
+  rules: string[];
+} => {
   const rules = new Set(first.rules);
   const reasons = first.reason === "" ? [] : [first.reason];
-  const between: string[] = [];
+  const between: (Parsed | string)[] = [];
+  const outcomes: Outcome[] = [];
+  let inBlock = false;
+  let blocked = false;
   let i = start;
-  while (i < lines.length) {
+  while (i < lines.length && !blocked) {
     const next = lines[i] ?? "";
-    const parsed = parse(next);
-    if (
-      parsed?.kind === "disable-next-line" &&
-      parsed.ownLine &&
-      !parsed.unhandled
-    ) {
+    const parsed = inBlock ? undefined : parse(next);
+    const handled = parsed !== undefined && parsed.ownLine && !parsed.unhandled;
+    if (inBlock) {
+      const end = blockEnd(next);
+      inBlock = end === "open";
+      blocked = end === "code";
+      between.push(next);
+    } else if (handled && parsed.kind === "disable-next-line") {
       outcomes.push(...parsed.outcomes);
       for (const r of parsed.rules) {
         rules.add(r);
@@ -146,18 +189,27 @@ const mergeUntilCode = (
       if (parsed.reason !== "") {
         reasons.push(parsed.reason);
       }
-    } else if (
-      next.trim() === "" ||
-      ((parsed === undefined || parsed.unhandled) && COMMENT_ONLY.test(next))
-    ) {
+    } else if (handled) {
+      outcomes.push(...parsed.outcomes);
+      between.push(parsed);
+    } else if (isCommentLine(next, parsed)) {
+      blocked = parsed === undefined && NEXT_LINE.test(next);
       outcomes.push(...(parsed?.outcomes ?? []));
       between.push(next);
+      inBlock = opensBlock(next);
     } else {
       break;
     }
     i += 1;
   }
-  return { between, end: i, reason: reasons.join("; "), rules: [...rules] };
+  return {
+    between,
+    blocked,
+    end: i,
+    outcomes,
+    reason: reasons.join("; "),
+    rules: [...rules],
+  };
 };
 
 /** Rewrites every biome-ignore comment in a file into an Oxlint directive. */
@@ -168,8 +220,23 @@ export const rewrite = (
   const out: string[] = [];
   const directives: Directive[] = [];
   const outcomes: Outcome[] = [];
+  // Rules a biome-ignore-all turns off for the whole file, so a range end must not turn them back on.
+  const fileWide = new Set<string>();
   const emit = (d: Parsed): void => {
-    const { closer, kind, opener, prefix, reason, rules } = d;
+    const rules =
+      d.kind === "enable" ? d.rules.filter((r) => !fileWide.has(r)) : d.rules;
+    if (d.all) {
+      for (const r of d.rules) {
+        fileWide.add(r);
+      }
+    }
+    if (rules.length === 0) {
+      if (!d.ownLine) {
+        out.push(d.prefix.trimEnd());
+      }
+      return;
+    }
+    const { closer, kind, opener, prefix, reason } = d;
     const directive = { closer, kind, opener, prefix, reason, rules };
     directives.push({ ...directive, line: out.length + 1 });
     out.push(render(directive));
@@ -179,25 +246,34 @@ export const rewrite = (
     const line = lines[i] ?? "";
     const parsed = parse(line);
     i += 1;
-    outcomes.push(...(parsed?.outcomes ?? []));
     if (parsed === undefined || parsed.unhandled) {
+      outcomes.push(...(parsed?.outcomes ?? []));
       out.push(line);
       continue;
     }
     if (!(parsed.kind === "disable-next-line" && parsed.ownLine)) {
-      if (parsed.rules.length > 0) {
-        emit(parsed);
-      } else if (!parsed.ownLine) {
-        out.push(parsed.prefix.trimEnd());
-      }
+      outcomes.push(...parsed.outcomes);
+      emit(parsed);
       continue;
     }
-    const merged = mergeUntilCode(lines, i, parsed, outcomes);
-    i = merged.end;
-    out.push(...merged.between);
-    if (merged.rules.length > 0) {
-      emit({ ...parsed, reason: merged.reason, rules: merged.rules });
+    const merged = mergeUntilCode(lines, i, parsed);
+    if (merged.blocked) {
+      outcomes.push(
+        ...parsed.outcomes.map((o) => ({ ...o, result: "unhandled" as const }))
+      );
+      out.push(line);
+      continue;
     }
+    outcomes.push(...parsed.outcomes, ...merged.outcomes);
+    i = merged.end;
+    for (const item of merged.between) {
+      if (typeof item === "string") {
+        out.push(item);
+      } else {
+        emit(item);
+      }
+    }
+    emit({ ...parsed, reason: merged.reason, rules: merged.rules });
   }
   return { directives, outcomes, text: out.join("\n") };
 };

@@ -141,6 +141,93 @@ describe(rewrite, () => {
     });
   });
 
+  it("moves past a multi-line block comment", () => {
+    expect(
+      text(
+        [
+          "// biome-ignore lint/suspicious/noDebugger: intentional",
+          "/*",
+          "explanation",
+          "*/",
+          "debugger;",
+        ].join("\n")
+      )
+    ).toBe(
+      [
+        "/*",
+        "explanation",
+        "*/",
+        "// oxlint-disable-next-line no-debugger -- intentional",
+        "debugger;",
+      ].join("\n")
+    );
+    const source = [
+      "// biome-ignore lint/suspicious/noDebugger: intentional",
+      "/*",
+      "explanation",
+      "*/ debugger;",
+    ].join("\n");
+    const result = rewrite(source);
+    expect(result.text).toBe(source);
+    expect(result.outcomes.map((o) => o.result)).toStrictEqual(["unhandled"]);
+  });
+
+  it("keeps a suppression above a next-line directive that is already there", () => {
+    const source = [
+      "// biome-ignore lint/suspicious/noExplicitAny: SDK type",
+      "// oxlint-disable-next-line no-console",
+      "console.log(value as any);",
+    ].join("\n");
+    const result = rewrite(source);
+    expect(result.text).toBe(source);
+    expect(result.outcomes.map((o) => o.result)).toStrictEqual(["unhandled"]);
+  });
+
+  it("converts a range start between a suppression and its code", () => {
+    const result = rewrite(
+      [
+        "// biome-ignore lint/suspicious/noDebugger: intentional",
+        "// biome-ignore-start lint/suspicious/noBitwiseOperators: flags",
+        "debugger, a | b;",
+        "// biome-ignore-end lint/suspicious/noBitwiseOperators: flags",
+      ].join("\n")
+    );
+    expect(result.text).toBe(
+      [
+        "// oxlint-disable no-bitwise -- flags",
+        "// oxlint-disable-next-line no-debugger -- intentional",
+        "debugger, a | b;",
+        "// oxlint-enable no-bitwise",
+      ].join("\n")
+    );
+    expect(result.directives.map((d) => [d.line, d.kind])).toStrictEqual([
+      [1, "disable"],
+      [2, "disable-next-line"],
+      [4, "enable"],
+    ]);
+  });
+
+  it("keeps a file-wide suppression on after a range of the same rule ends", () => {
+    expect(
+      text(
+        [
+          "// biome-ignore-all lint/suspicious/noBitwiseOperators: flags everywhere",
+          "// biome-ignore-start lint/suspicious/noBitwiseOperators: flags",
+          "a | b;",
+          "// biome-ignore-end lint/suspicious/noBitwiseOperators: flags",
+          "c | d;",
+        ].join("\n")
+      )
+    ).toBe(
+      [
+        "// oxlint-disable no-bitwise -- flags everywhere",
+        "// oxlint-disable no-bitwise -- flags",
+        "a | b;",
+        "c | d;",
+      ].join("\n")
+    );
+  });
+
   it("leaves formatter and group suppressions for review", () => {
     const source = "// biome-ignore format: aligned table\nconst t = [1,2];";
     const result = rewrite(source);

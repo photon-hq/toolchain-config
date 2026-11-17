@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,17 +10,33 @@ const oxlint = fileURLToPath(
 );
 const codemod = fileURLToPath(new URL("../src/codemod.ts", import.meta.url));
 const preset = fileURLToPath(import.meta.resolve("@photon-hq/oxlint-config"));
+const suppressed =
+  "// biome-ignore lint/suspicious/noDebugger: intentional\ndebugger;\n";
+const converted =
+  "// oxlint-disable-next-line no-debugger -- intentional\ndebugger;\n";
+
+/** A git repository whose files are all tracked. */
+const repo = (files: Record<string, string>): string => {
+  const dir = mkdtempSync(path.join(tmpdir(), "photon-codemod-"));
+  for (const [file, text] of Object.entries(files)) {
+    writeFileSync(path.join(dir, file), text);
+  }
+  execFileSync("git", ["init", "-q"], { cwd: dir });
+  execFileSync("git", ["add", "-A"], { cwd: dir });
+  return dir;
+};
+
+const run = (dir: string, args: string[]): string =>
+  execFileSync(process.execPath, [codemod, ...args], {
+    cwd: dir,
+    encoding: "utf-8",
+    stdio: "pipe",
+  });
 
 describe("biome-ignore codemod", () => {
   it("drops the rules the preset turns off and keeps the rest", () => {
-    const dir = mkdtempSync(path.join(tmpdir(), "photon-codemod-"));
-    writeFileSync(
-      path.join(dir, "oxlint.config.ts"),
-      `import { photon } from ${JSON.stringify(preset)};\nexport default photon({ type: "service", typeAware: false });\n`
-    );
-    writeFileSync(
-      path.join(dir, "a.ts"),
-      [
+    const dir = repo({
+      "a.ts": [
         "export const run = async (xs: number[]) => {",
         "  for (const x of xs) {",
         "    // biome-ignore lint/performance/noAwaitInLoops: in order",
@@ -30,14 +46,11 @@ describe("biome-ignore codemod", () => {
         "  debugger;",
         "};",
         "",
-      ].join("\n")
-    );
-    execFileSync("git", ["init", "-q"], { cwd: dir });
+      ].join("\n"),
+      "oxlint.config.ts": `import { photon } from ${JSON.stringify(preset)};\nexport default photon({ type: "service", typeAware: false });\n`,
+    });
     const summary: unknown = JSON.parse(
-      execFileSync(process.execPath, [codemod, "--json", "--oxlint", oxlint], {
-        cwd: dir,
-        encoding: "utf-8",
-      })
+      run(dir, ["--json", "--oxlint", oxlint])
     );
     expect(readFileSync(path.join(dir, "a.ts"), "utf-8")).toBe(
       [
@@ -55,18 +68,29 @@ describe("biome-ignore codemod", () => {
   });
 
   it("restores every file when Oxlint gives no report", () => {
-    const dir = mkdtempSync(path.join(tmpdir(), "photon-codemod-"));
-    const source =
-      "// biome-ignore lint/suspicious/noDebugger: intentional\ndebugger;\n";
-    writeFileSync(path.join(dir, "a.ts"), source);
-    execFileSync("git", ["init", "-q"], { cwd: dir });
-    expect(() =>
-      execFileSync(
-        process.execPath,
-        [codemod, "--oxlint", path.join(dir, "no-oxlint")],
-        { cwd: dir, stdio: "pipe" }
-      )
-    ).toThrow(/every file was restored/u);
-    expect(readFileSync(path.join(dir, "a.ts"), "utf-8")).toBe(source);
+    const dir = repo({ "a.ts": suppressed });
+    expect(() => run(dir, ["--oxlint", path.join(dir, "no-oxlint")])).toThrow(
+      /every file was restored/u
+    );
+    expect(readFileSync(path.join(dir, "a.ts"), "utf-8")).toBe(suppressed);
+  });
+
+  it("leaves untracked files alone", () => {
+    const dir = repo({ "a.ts": suppressed });
+    writeFileSync(path.join(dir, "scratch.ts"), suppressed);
+    run(dir, ["--no-prune"]);
+    expect(readFileSync(path.join(dir, "a.ts"), "utf-8")).toBe(converted);
+    expect(readFileSync(path.join(dir, "scratch.ts"), "utf-8")).toBe(
+      suppressed
+    );
+  });
+
+  it("skips a tracked file deleted from the working tree", () => {
+    const dir = repo({ "a.ts": suppressed, "gone.ts": suppressed });
+    rmSync(path.join(dir, "gone.ts"));
+    expect(JSON.parse(run(dir, ["--no-prune", "--json"]))).toMatchObject({
+      files: 1,
+    });
+    expect(readFileSync(path.join(dir, "a.ts"), "utf-8")).toBe(converted);
   });
 });
