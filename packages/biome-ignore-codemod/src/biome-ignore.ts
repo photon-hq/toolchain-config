@@ -14,13 +14,18 @@ export interface Directive {
 
 export interface Outcome {
   biomeRule: string;
-  /** converted: became an Oxlint directive. dropped: Oxlint has no equivalent. unknown: not in the rule map. unhandled: left as is. */
+  /** converted: became an Oxlint directive. dropped: Oxlint has no equivalent. unknown: not in the rule map, left as is. unhandled: left as is. */
   result: "converted" | "dropped" | "unhandled" | "unknown";
 }
 
 const BIOME =
   /(?<opener>\/\/|\/\*\*?)\s*biome-ignore(?<kind>-all|-start|-end)?\s(?<rest>.*)$/;
-const COMMENT_ONLY = /^\s*(?:\/\/|\/\*|\*|\{\/\*)/;
+// A line that holds only comments: a line comment, or block comment text with no code after its `*/`.
+const COMMENT_ONLY =
+  /^\s*(?:\/\/.*|(?:\{?\/\*|\*(?!\/))(?:(?!\*\/).)*(?:\*\/\}?\s*)?|\*\/\}?\s*)$/;
+// shortcut: finds only strings that open on the same line, not multi-line template literals or regex literals; parse the file if a repository needs those.
+const STRINGS = /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`/g;
+const QUOTE = /["'`]/;
 
 const kinds: Record<string, Directive["kind"]> = {
   "": "disable-next-line",
@@ -55,6 +60,28 @@ const mapRule = (token: string): { rules: string[]; outcome: Outcome } => {
   };
 };
 
+// A block comment that doesn't close on its line, or one naming a rule the codemod can't convert, stays as it is.
+const mapTokens = (
+  tokens: string,
+  unclosed: boolean
+): { keep: boolean; outcomes: Outcome[]; rules: string[] } => {
+  const mapped = tokens.split(/\s+/).map(mapRule);
+  const keep =
+    unclosed ||
+    mapped.some(
+      (m) => m.outcome.result === "unknown" || m.outcome.result === "unhandled"
+    );
+  return {
+    keep,
+    outcomes: mapped.map((m) =>
+      keep && m.outcome.result !== "unknown"
+        ? { ...m.outcome, result: "unhandled" as const }
+        : m.outcome
+    ),
+    rules: [...new Set(mapped.flatMap((m) => m.rules))],
+  };
+};
+
 const parse = (line: string): Parsed | undefined => {
   const match = BIOME.exec(line);
   const rest = match?.groups?.rest ?? "";
@@ -63,19 +90,17 @@ const parse = (line: string): Parsed | undefined => {
   if (match === null || colon === -1 || tokens === "") {
     return undefined;
   }
+  const prefix = line.slice(0, match.index);
+  if (QUOTE.test(prefix.replaceAll(STRINGS, ""))) {
+    return undefined;
+  }
   const isBlock = match.groups?.opener !== "//";
   const text = rest.slice(colon + 1).trim();
   const end = text.indexOf("*/");
   const closer =
     isBlock && end !== -1 ? text.slice(end).replaceAll(/\s+/g, "") : "";
   const closed = closer === "*/" || closer === "*/}";
-  const mapped = tokens.split(/\s+/).map(mapRule);
-  const outcomes = mapped.map((m) =>
-    isBlock && !closed
-      ? { ...m.outcome, result: "unhandled" as const }
-      : m.outcome
-  );
-  const prefix = line.slice(0, match.index);
+  const { keep, outcomes, rules } = mapTokens(tokens, isBlock && !closed);
   return {
     closer: closed ? ` ${closer}` : "",
     kind: kinds[match.groups?.kind ?? ""] ?? "disable-next-line",
@@ -84,8 +109,8 @@ const parse = (line: string): Parsed | undefined => {
     ownLine: prefix.trim() === "" || prefix.trim() === "{",
     prefix,
     reason: closed ? text.slice(0, end).trim() : text,
-    rules: [...new Set(mapped.flatMap((m) => m.rules))],
-    unhandled: outcomes.some((o) => o.result === "unhandled"),
+    rules,
+    unhandled: keep,
   };
 };
 
@@ -123,8 +148,9 @@ const mergeUntilCode = (
       }
     } else if (
       next.trim() === "" ||
-      (parsed === undefined && COMMENT_ONLY.test(next))
+      ((parsed === undefined || parsed.unhandled) && COMMENT_ONLY.test(next))
     ) {
+      outcomes.push(...(parsed?.outcomes ?? []));
       between.push(next);
     } else {
       break;

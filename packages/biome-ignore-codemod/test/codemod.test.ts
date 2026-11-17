@@ -53,4 +53,20 @@ describe("biome-ignore codemod", () => {
     );
     expect(summary).toMatchObject({ converted: 3, prunedAsUnused: 2 });
   });
+
+  it("restores every file when Oxlint gives no report", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "photon-codemod-"));
+    const source =
+      "// biome-ignore lint/suspicious/noDebugger: intentional\ndebugger;\n";
+    writeFileSync(path.join(dir, "a.ts"), source);
+    execFileSync("git", ["init", "-q"], { cwd: dir });
+    expect(() =>
+      execFileSync(
+        process.execPath,
+        [codemod, "--oxlint", path.join(dir, "no-oxlint")],
+        { cwd: dir, stdio: "pipe" }
+      )
+    ).toThrow(/every file was restored/u);
+    expect(readFileSync(path.join(dir, "a.ts"), "utf-8")).toBe(source);
+  });
 });

@@ -90,6 +90,57 @@ describe(rewrite, () => {
     );
   });
 
+  it("keeps a suppression for a rule the map lacks", () => {
+    const source =
+      "// biome-ignore lint/nursery/noMadeUpRule: reason\nconst x = 1;";
+    const result = rewrite(source);
+    expect(result.text).toBe(source);
+    expect(result.outcomes).toStrictEqual([
+      { biomeRule: "lint/nursery/noMadeUpRule", result: "unknown" },
+    ]);
+  });
+
+  it("stops at code that follows a block comment", () => {
+    expect(
+      text(
+        "// biome-ignore lint/suspicious/noDebugger: intentional\n/* why */ debugger;"
+      )
+    ).toBe(
+      "// oxlint-disable-next-line no-debugger -- intentional\n/* why */ debugger;"
+    );
+  });
+
+  it("moves past a suppression it keeps", () => {
+    const result = rewrite(
+      [
+        "// biome-ignore lint/suspicious/noDebugger: intentional",
+        "// biome-ignore format: preserve layout",
+        "debugger;",
+      ].join("\n")
+    );
+    expect(result.text).toBe(
+      [
+        "// biome-ignore format: preserve layout",
+        "// oxlint-disable-next-line no-debugger -- intentional",
+        "debugger;",
+      ].join("\n")
+    );
+    expect(result.outcomes.map((o) => o.result)).toStrictEqual([
+      "converted",
+      "unhandled",
+    ]);
+  });
+
+  it("leaves suppression text inside a string alone", () => {
+    const source =
+      'const example = "// biome-ignore lint/suspicious/noDebugger: example";';
+    expect(rewrite(source)).toStrictEqual({
+      directives: [],
+      outcomes: [],
+      text: source,
+    });
+  });
+
   it("leaves formatter and group suppressions for review", () => {
     const source = "// biome-ignore format: aligned table\nconst t = [1,2];";
     const result = rewrite(source);

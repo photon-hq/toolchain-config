@@ -43,7 +43,10 @@ const files = execFileSync(
   .filter((file) => SOURCE.test(file));
 
 const outcomes: Outcome[] = [];
-const written = new Map<string, { lines: string[]; directives: Directive[] }>();
+const written = new Map<
+  string,
+  { lines: string[]; directives: Directive[]; source: string }
+>();
 for (const file of files) {
   const source = readFileSync(file, "utf-8");
   if (!source.includes("biome-ignore")) {
@@ -55,6 +58,7 @@ for (const file of files) {
     written.set(file, {
       directives: result.directives,
       lines: result.text.split("\n"),
+      source,
     });
   }
 }
@@ -82,19 +86,28 @@ if (values.check !== true) {
       ],
       { encoding: "utf-8", maxBuffer: 256 * 1024 * 1024 }
     );
-    let report: {
-      diagnostics: {
-        filename: string;
-        message: string;
-        labels: { span: { line: number } }[];
-      }[];
-    };
+    let report:
+      | {
+          diagnostics: {
+            filename: string;
+            message: string;
+            labels: { span: { line: number } }[];
+          }[];
+        }
+      | undefined;
     try {
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- The shape of Oxlint's own JSON report.
       report = JSON.parse(run.stdout) as typeof report;
     } catch {
+      report = undefined;
+    }
+    if (run.error !== undefined || !Array.isArray(report?.diagnostics)) {
+      // Restore the originals, so running the codemod again can finish the job.
+      for (const [file, { source }] of written) {
+        writeFileSync(file, source);
+      }
       console.error(
-        `Oxlint did not return a JSON report, so no directive was pruned:\n${run.stdout}${run.stderr}`
+        `Oxlint did not return a JSON report, so every file was restored:\n${run.error?.message ?? `${run.stdout}${run.stderr}`}`
       );
       process.exit(1);
     }
