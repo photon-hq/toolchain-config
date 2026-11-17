@@ -1,0 +1,10 @@
+{
+  "name": "@photon-hq/biome-ignore-codemod",
+  "private": true,
+  "description": "Rewrites biome-ignore comments to oxlint-disable comments. Not published: run it from a checkout of this repository.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "devDependencies": {
+    "@photon-hq/oxlint-config": "workspace:*"
+  }
+}

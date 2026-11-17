@@ -122,7 +122,14 @@ Photon uses tsgo, the TypeScript 7 native compiler, wherever we choose the tool:
 
 ## Move off Biome
 
-The codemod that turns `biome-ignore` comments into `oxlint-disable` comments is not in these packages. A follow-up PR adds it as a private workspace package that migrations run from a checkout of this repository.
+`packages/biome-ignore-codemod` rewrites `biome-ignore` comments in git-tracked files to `oxlint-disable` comments and keeps the reason. Then it runs Oxlint and drops the directives that suppress nothing, for example for rules this preset turns off. It is a private workspace package and is not published, so run it from a checkout of this repository. Run it in the repository you migrate, through `pnpm exec` so it finds that repository's `oxlint`. Node 22.18 or later runs the TypeScript source directly.
+
+```sh
+CODEMOD=~/toolchain-configs/packages/biome-ignore-codemod/src/codemod.ts
+pnpm exec node $CODEMOD --check      # report only
+pnpm exec node $CODEMOD              # rewrite and prune
+pnpm exec node $CODEMOD --oxlint "vp lint"
+```
 
 ## Develop
 
