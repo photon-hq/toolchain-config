@@ -153,6 +153,19 @@ describe(photon, () => {
     ]);
   });
 
+  it("keeps React rules out of a non-web package under a web root", () => {
+    const hook =
+      "declare function useThing(): void;\nexport function run() {\n  useThing();\n}\n";
+    expect(
+      report(
+        { "a.ts": hook, "packages/api/a.ts": hook },
+        { packages: { "packages/api": "service" }, type: "web" }
+      )
+        .filter((d) => d.code === "react-hooks(rules-of-hooks)")
+        .map((d) => d.filename)
+    ).toStrictEqual(["a.ts"]);
+  });
+
   it("appends extra config objects after Photon's", () => {
     const files = { "a.ts": "debugger;\nexport {};\n" };
     expect(lint(files)).toContain("eslint(no-debugger)");
@@ -191,5 +204,6 @@ describe(photon, () => {
       lint(files, options).filter((code) => code === "eslint(no-debugger)");
     expect(debuggers({})).toHaveLength(2);
     expect(debuggers({ ignorePatterns: ["vendor"] })).toHaveLength(1);
+    expect(debuggers({ ignorePatterns: ["*.ts", "!x.ts"] })).toHaveLength(1);
   });
 });

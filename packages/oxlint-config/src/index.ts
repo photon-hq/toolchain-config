@@ -93,7 +93,15 @@ const fromOxlint = (
   })),
 ];
 
-const typeConfigs = (type: ProjectType, dir?: string): FlatConfigItem[] => {
+const reactOff = Object.fromEntries(
+  Object.keys(ultraciteReact.rules ?? {}).map((rule) => [rule, "off" as const])
+);
+
+const typeConfigs = (
+  type: ProjectType,
+  dir?: string,
+  root?: ProjectType
+): FlatConfigItem[] => {
   const scope = dir === undefined ? {} : { basePath: dir };
   const name =
     dir === undefined ? `photon/type/${type}` : `photon/type/${type}@${dir}`;
@@ -112,6 +120,8 @@ const typeConfigs = (type: ProjectType, dir?: string): FlatConfigItem[] => {
         ...(type !== "cli" &&
           dir !== undefined && { "unicorn/no-process-exit": "error" }),
         ...(type === "web" && ultraciteReact.rules),
+        // A package of another type under a web root turns the React rules back off.
+        ...(root === "web" && type !== "web" && reactOff),
       },
     },
   ];
@@ -274,9 +284,11 @@ export const photonConfigs = (options: PhotonOptions): FlatConfigItem[] => [
     [
       ...ignorePatterns,
       // Flat config anchors a pattern without `/` to the config's directory, Oxlint matched it at any depth.
-      ...(options.ignorePatterns ?? []).map((pattern) =>
-        pattern.includes("/") ? pattern : `**/${pattern}`
-      ),
+      ...(options.ignorePatterns ?? []).map((pattern) => {
+        const negated = pattern.startsWith("!");
+        const glob = negated ? pattern.slice(1) : pattern;
+        return `${negated ? "!" : ""}${glob.includes("/") ? glob : `**/${glob}`}`;
+      }),
     ],
     "photon/ignores"
   ),
@@ -284,7 +296,7 @@ export const photonConfigs = (options: PhotonOptions): FlatConfigItem[] => [
   ...sharedConfigs,
   ...typeConfigs(options.type),
   ...Object.entries(options.packages ?? {}).flatMap(([dir, type]) =>
-    typeConfigs(type, dir)
+    typeConfigs(type, dir, options.type)
   ),
   ...roleConfigs,
 ];
