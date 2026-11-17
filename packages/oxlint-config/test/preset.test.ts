@@ -14,12 +14,17 @@ const oxlint = fileURLToPath(
 );
 const preset = fileURLToPath(new URL("../src/index.ts", import.meta.url));
 
-const lint = (
+interface Diagnostic {
+  code: string;
+  filename: string;
+}
+
+const report = (
   files: Record<string, string>,
   options: Partial<PhotonOptions> = {},
   steps = "",
   extra = ""
-): string[] => {
+): Diagnostic[] => {
   const dir = mkdtempSync(path.join(tmpdir(), "photon-oxlint-"));
   writeFileSync(
     path.join(dir, "oxlint.config.ts"),
@@ -38,9 +43,11 @@ const lint = (
   } catch (error) {
     ({ stdout } = error as { stdout: string });
   }
-  const report = JSON.parse(stdout) as { diagnostics: { code: string }[] };
-  return report.diagnostics.map((d) => d.code);
+  return (JSON.parse(stdout) as { diagnostics: Diagnostic[] }).diagnostics;
 };
+
+const lint = (...args: Parameters<typeof report>): string[] =>
+  report(...args).map((d) => d.code);
 
 describe(photon, () => {
   it("loads every JS plugin from the preset's own dependencies", () => {
@@ -119,6 +126,31 @@ describe(photon, () => {
     expect(
       lint({ "long.ts": long }, {}, '.remove("photon/max-lines")')
     ).not.toContain("eslint(max-lines)");
+  });
+
+  it("allows process.exit only in service entrypoints, scripts and CLIs", () => {
+    const exits = (files: string[], options: Partial<PhotonOptions>) =>
+      report(
+        Object.fromEntries(files.map((file) => [file, "process.exit(1);\n"])),
+        options
+      )
+        .filter((d) => d.code === "unicorn(no-process-exit)")
+        .map((d) => d.filename)
+        .toSorted();
+    expect(
+      exits(["src/index.ts", "src/util.ts", "scripts/a.ts", "bin/b.ts"], {
+        type: "service",
+      })
+    ).toStrictEqual(["src/util.ts"]);
+    expect(
+      exits(["src/util.ts", "packages/lib/src/index.ts"], {
+        packages: { "packages/lib": "lib" },
+        type: "cli",
+      })
+    ).toStrictEqual(["packages/lib/src/index.ts"]);
+    expect(exits(["src/index.ts"], { type: "lib" })).toStrictEqual([
+      "src/index.ts",
+    ]);
   });
 
   it("appends extra config objects after Photon's", () => {

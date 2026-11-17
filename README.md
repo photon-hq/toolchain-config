@@ -105,7 +105,7 @@ shortcut: Oxlint 1.94 resolves the thenable only because its loader returns the 
 
 ## Options
 
-- `type`: `service`, `lib`, `cli` or `web`. `service` allows several classes per file, and `process.exit` in `src/index`, `src/main` and `src/server`.
+- `type`: `service`, `lib`, `cli` or `web`. `service` allows several classes per file, and `process.exit` in `src/index`, `src/main` and `src/server`. `cli` allows `process.exit` anywhere. Every type allows it in `scripts/` and `bin/`.
 - `packages`: a type per monorepo directory, when it differs from `type`.
 - `ignorePatterns`: globs to ignore on top of the shared list. A pattern without `/`, like `vendor`, matches at any depth.
 - `typeAware`: type-aware rules, on by default.

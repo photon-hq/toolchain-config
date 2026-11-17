@@ -107,6 +107,10 @@ const typeConfigs = (type: ProjectType, dir?: string): FlatConfigItem[] => {
         ...(type === "service" && { "max-classes-per-file": "off" }),
         ...(type !== "service" &&
           dir !== undefined && { "max-classes-per-file": "error" }),
+        // A CLI exits with a status code on purpose. A package of another type under a cli root turns it back on.
+        ...(type === "cli" && { "unicorn/no-process-exit": "off" }),
+        ...(type !== "cli" &&
+          dir !== undefined && { "unicorn/no-process-exit": "error" }),
         ...(type === "web" && ultraciteReact.rules),
       },
     },
@@ -138,6 +142,8 @@ const sharedConfigs: FlatConfigItem[] = [
       // Style only, no autofix: adding `u` can make an existing pattern invalid.
       "require-unicode-regexp": "off",
       "unicorn/no-await-expression-member": "off",
+      // Ultracite turns it off, but a library or handler that exits takes the whole process down. Service entrypoints, scripts and CLIs turn it back off.
+      "unicorn/no-process-exit": "error",
     },
   },
   {
