@@ -295,9 +295,10 @@ export const photonConfigs = (options: PhotonOptions): FlatConfigItem[] => [
   { name: "photon/options", options: { typeAware: options.typeAware ?? true } },
   ...sharedConfigs,
   ...typeConfigs(options.type),
-  ...Object.entries(options.packages ?? {}).flatMap(([dir, type]) =>
-    typeConfigs(type, dir, options.type)
-  ),
+  // Outer packages first, so a nested package's own type wins inside it.
+  ...Object.entries(options.packages ?? {})
+    .toSorted(([a], [b]) => a.split("/").length - b.split("/").length)
+    .flatMap(([dir, type]) => typeConfigs(type, dir, options.type)),
   ...roleConfigs,
 ];
 

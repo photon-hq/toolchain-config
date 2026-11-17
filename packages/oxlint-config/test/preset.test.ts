@@ -166,6 +166,33 @@ describe(photon, () => {
     ).toStrictEqual(["a.ts"]);
   });
 
+  it("lets a nested package's type win over its outer package", () => {
+    const hook =
+      "declare function useThing(): void;\nexport function run() {\n  useThing();\n}\n";
+    expect(
+      report(
+        {
+          "packages/api/tool/a.ts": "process.exit(1);\n",
+          "packages/api/ui/a.ts": hook,
+        },
+        {
+          packages: {
+            "packages/api/tool": "cli",
+            "packages/api/ui": "web",
+            "packages/api": "service",
+          },
+          type: "web",
+        }
+      )
+        .filter((d) =>
+          ["react-hooks(rules-of-hooks)", "unicorn(no-process-exit)"].includes(
+            d.code
+          )
+        )
+        .map((d) => `${d.filename} ${d.code}`)
+    ).toStrictEqual(["packages/api/ui/a.ts react-hooks(rules-of-hooks)"]);
+  });
+
   it("appends extra config objects after Photon's", () => {
     const files = { "a.ts": "debugger;\nexport {};\n" };
     expect(lint(files)).toContain("eslint(no-debugger)");
