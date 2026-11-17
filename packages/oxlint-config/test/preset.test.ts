@@ -1,23 +1,28 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { photonBlocks } from "../src/index.ts";
+import type { PhotonOptions } from "../src/index.ts";
 
 const oxlint = fileURLToPath(
   new URL("../../../node_modules/.bin/oxlint", import.meta.url)
 );
 const preset = fileURLToPath(new URL("../src/index.ts", import.meta.url));
 
-const lint = (files: Record<string, string>): string[] => {
+const lint = (
+  files: Record<string, string>,
+  options: Partial<PhotonOptions> = {}
+): string[] => {
   const dir = mkdtempSync(path.join(tmpdir(), "photon-oxlint-"));
   writeFileSync(
     path.join(dir, "oxlint.config.ts"),
-    `import { photon } from ${JSON.stringify(preset)};\nexport default photon({ type: "service", typeAware: false });\n`
+    `import { photon } from ${JSON.stringify(preset)};\nexport default photon(${JSON.stringify({ type: "service", ...options, typeAware: false })});\n`
   );
   for (const [name, source] of Object.entries(files)) {
+    mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
     writeFileSync(path.join(dir, name), source);
   }
   let stdout: string;
@@ -59,6 +64,20 @@ describe("photon", () => {
     const long = `${Array.from({ length: 501 }, (_, i) => `export const v${i} = ${i};`).join("\n")}\n`;
     expect(lint({ "long.ts": long })).toContain("eslint(max-lines)");
     expect(lint({ "long.test.ts": long })).not.toContain("eslint(max-lines)");
+  });
+
+  it("keeps one class per file in a lib package under a service root", () => {
+    const options: PhotonOptions = {
+      packages: { "packages/schema": "lib" },
+      type: "service",
+    };
+    const twoClasses = "export class A {}\nexport class B {}\n";
+    expect(lint({ "a.ts": twoClasses }, options)).not.toContain(
+      "eslint(max-classes-per-file)"
+    );
+    expect(lint({ "packages/schema/a.ts": twoClasses }, options)).toContain(
+      "eslint(max-classes-per-file)"
+    );
   });
 
   it("turns off the vitest style rules it lists", () => {

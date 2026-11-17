@@ -107,6 +107,10 @@ const typeBlock = (type: ProjectType, dir: string): OxlintConfig => {
       }
     );
   }
+  if (type !== "service" && dir !== ".") {
+    // A service root turns this off for every file, so a package of another type turns it back on.
+    overrides.push({ files, rules: { "max-classes-per-file": "error" } });
+  }
   if (type === "web") {
     overrides.push({
       files,
