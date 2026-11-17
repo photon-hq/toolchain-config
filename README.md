@@ -50,7 +50,17 @@ A React app: `photon({ type: "web" })`. It adds Ultracite's React rules and the 
 - `packages`: a type per monorepo directory, when it differs from `type`.
 - `ignorePatterns`: globs to ignore on top of the shared list.
 - `blocks`: replace a named block, or drop it with `false`. `photonBlocks(options)` lists the names, for example `photon/max-lines` and `photon/role/tests`.
-- `typeAware`: type-aware rules, on by default. They need `oxlint-tsgolint`.
+- `typeAware`: type-aware rules, on by default.
+
+## Type-aware lint and type check
+
+Photon uses tsgo, the TypeScript 7 native compiler, wherever we choose the tool:
+
+| Path | Backend |
+| --- | --- |
+| `oxlint` with `@photon-hq/oxlint-config` | `oxlint-tsgolint` 7.0.2007, built on tsgo. It is a required peer, so pnpm and npm install it and link `node_modules/.bin/tsgolint`, which Oxlint runs. |
+| `vp lint` and `vp check` with `@photon-hq/vp-config` | Vite+'s default, which `vp-config` leaves alone. vite-plus 1.7.0 points Oxlint at its bundled `tsrs-lint` (`tsrs` 7.1.0-beta.tsrs2) instead of `oxlint-tsgolint`. |
+| Type check | `tsc --noEmit` from `typescript` 7. Its `tsc` is the tsgo binary; the `tsgo` command name only exists in the older `@typescript/native-preview` builds. |
 
 ## Move off Biome
 
