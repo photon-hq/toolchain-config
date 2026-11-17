@@ -16,7 +16,7 @@ describe("photon-biome-ignore-codemod", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "photon-codemod-"));
     writeFileSync(
       path.join(dir, "oxlint.config.ts"),
-      `import { defineConfig, photon } from ${JSON.stringify(preset)};\nexport default defineConfig(photon({ type: "service", typeAware: false }));\n`
+      `import { photon } from ${JSON.stringify(preset)};\nexport default photon({ type: "service", typeAware: false });\n`
     );
     writeFileSync(
       path.join(dir, "a.ts"),

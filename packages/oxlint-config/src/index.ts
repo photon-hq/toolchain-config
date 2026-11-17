@@ -1,13 +1,12 @@
 import { fileURLToPath } from "node:url";
+import { composer } from "@oxlint-flat-config/composer";
+import type { Composer } from "@oxlint-flat-config/composer";
 import type { ExternalPluginEntry, OxlintConfig, OxlintEnv } from "oxlint";
 import { globalIgnores } from "oxlint-flat-config";
-import type { FlatConfigItem } from "oxlint-flat-config";
+import type { ConfigInput, FlatConfigItem } from "oxlint-flat-config";
 import ultraciteCore from "ultracite/oxlint/core";
 import ultraciteReact from "ultracite/oxlint/react";
 import ultraciteVitest from "ultracite/oxlint/vitest";
-
-export { composer } from "@oxlint-flat-config/composer";
-export { defineConfig } from "oxlint-flat-config";
 
 export type ProjectType = "cli" | "lib" | "service" | "web";
 
@@ -263,11 +262,8 @@ const roleConfigs: FlatConfigItem[] = [
   },
 ];
 
-/**
- * Photon's config as named flat config objects, in order. Build it with `defineConfig`,
- * or change it by name with `composer` first. `photon(options).map((c) => c.name)` lists the names.
- */
-export const photon = (options: PhotonOptions): FlatConfigItem[] => [
+/** Photon's config as named flat config objects, in order. `photonConfigs(options).map((c) => c.name)` lists the names. */
+export const photonConfigs = (options: PhotonOptions): FlatConfigItem[] => [
   globalIgnores(
     [
       ...ignorePatterns,
@@ -286,3 +282,15 @@ export const photon = (options: PhotonOptions): FlatConfigItem[] => [
   ),
   ...roleConfigs,
 ];
+
+/**
+ * Photon's Oxlint config: `export default photon({ type: "service" })` in oxlint.config.ts.
+ * Extra config objects come after Photon's, so they win. Chain `.override(name, patch)`,
+ * `.remove(name)` or another composer step to change one of Photon's objects by name.
+ */
+export const photon = (
+  options: PhotonOptions,
+  ...configs: ConfigInput[]
+): Composer =>
+  // The composer is a thenable. Oxlint resolves a thenable default export, so oxlint.config.ts needs no `await`.
+  composer(photonConfigs(options), ...configs);

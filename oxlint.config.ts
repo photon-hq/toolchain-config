@@ -1,6 +1,6 @@
-import { defineConfig, photon } from "@photon-hq/oxlint-config";
-import type { OxlintConfig } from "oxlint";
+import { photon } from "@photon-hq/oxlint-config";
 
-const config: OxlintConfig = defineConfig(photon({ type: "lib" }));
+// isolatedDeclarations needs the type of a default export.
+const config: ReturnType<typeof photon> = photon({ type: "lib" });
 
 export default config;

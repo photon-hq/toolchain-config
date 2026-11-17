@@ -4,22 +4,31 @@ Photon's shared lint and format configs. They replace Biome with Oxlint and Oxfm
 
 | Package | What it gives you |
 | --- | --- |
-| `@photon-hq/oxlint-config` | `photon(options)`: Ultracite 8.2.1's Oxlint preset (core and vitest), pinned, with Photon's project types, file roles and extra plugins, as named flat config objects. Also `defineConfig`, `composer` and the `photon-biome-ignore-codemod` CLI. |
+| `@photon-hq/oxlint-config` | `photon(options)`: Ultracite 8.2.1's Oxlint preset (core and vitest), pinned, with Photon's project types, file roles and extra plugins, as named flat config objects. Also the `photon-biome-ignore-codemod` CLI. |
 | `@photon-hq/oxfmt-config` | Ultracite's Oxfmt preset with Biome-style import sorting. |
-| `@photon-hq/vp-config` | The `lint`, `fmt`, `staged` and `test` blocks for a Vite+ `vite.config.ts`. |
+| `@photon-hq/vp-config` | `photon(options)`: the whole Vite+ config, with the same lint objects, the Oxfmt preset, `staged` and `test`. |
 
 The packages install from GitHub Packages, so the consumer needs `@photon-hq:registry=https://npm.pkg.github.com` in its `.npmrc`. They are not published yet.
 
 ## Use
 
-A service with plain Oxlint and Oxfmt:
-
 ```ts
 // oxlint.config.ts
-import { defineConfig, photon } from "@photon-hq/oxlint-config";
+import { photon } from "@photon-hq/oxlint-config";
 
-export default defineConfig(photon({ type: "service" }));
+export default photon({ type: "service" });
 ```
+
+On Vite+, `vite.config.ts` gets the whole config, `lint`, `fmt`, `staged` and `test`, from one call:
+
+```ts
+// vite.config.ts
+import { photon } from "@photon-hq/vp-config";
+
+export default photon({ type: "lib", packages: { "apps/api": "service" } });
+```
+
+Oxfmt without Vite+:
 
 ```ts
 // oxfmt.config.ts
@@ -29,45 +38,58 @@ import { defineConfig } from "oxfmt";
 export default defineConfig({ ...photon });
 ```
 
-A library monorepo on Vite+, with one service package:
-
-```ts
-// vite.config.ts
-import { defineConfig, photon } from "@photon-hq/vp-config";
-
-export default defineConfig(
-  photon({ type: "lib", packages: { "apps/api": "service" } })
-);
-```
-
 A React app: `photon({ type: "web" })`. It adds Ultracite's React rules and the browser environment.
 
 ## Change the config
 
-`photon()` returns an array of [oxlint-flat-config](https://github.com/liangmiQwQ/oxlint-flat-config) objects, each with a `name`. To change one, pass the array to `composer` and change the object by name. `override` merges `rules` key by key, and `remove` drops the object:
+Pass your own [flat config](https://github.com/liangmiQwQ/oxlint-flat-config) objects after the options. They come after Photon's, so they win:
 
 ```ts
 // oxlint.config.ts
-import { composer, photon } from "@photon-hq/oxlint-config";
+import { photon } from "@photon-hq/oxlint-config";
 
-export default await composer(photon({ type: "service" }))
-  .override("photon/base", { rules: { "no-await-in-loop": "error" } })
-  .remove("photon/max-lines")
-  .append({ files: ["tools/**"], rules: { "no-console": "off" } });
-```
-
-On Vite+, import `composer` from `@photon-hq/vp-config` instead. It takes the whole config and changes its `lint` block:
-
-```ts
-// vite.config.ts
-import { composer, photon } from "@photon-hq/vp-config";
-
-export default await composer(photon({ type: "service" })).remove(
-  "photon/max-lines"
+export default photon(
+  { type: "service" },
+  { name: "repo/tools", files: ["tools/**"], rules: { "no-console": "off" } }
 );
 ```
 
-`photon(options).map((config) => config.name)` lists the names. For `{ type: "service", packages: { "packages/schema": "lib" } }` they are:
+To change or drop one of Photon's objects, chain a step by its name. `override` merges `rules` key by key, and `remove` drops the object:
+
+```ts
+// oxlint.config.ts
+import { photon } from "@photon-hq/oxlint-config";
+
+export default photon({ type: "service" })
+  .override("photon/base", { rules: { "no-await-in-loop": "error" } })
+  .remove("photon/max-lines");
+```
+
+`photon()` returns a [composer](https://github.com/liangmiQwQ/oxlint-flat-config/blob/main/docs/composer.md), which also has `replace`, `append`, `prepend`, `insertBefore`, `insertAfter`, `overrideRules` and `removeRules`. The composer is a thenable, and Oxlint and Vite+ both resolve a thenable default export, so the config file needs no `await`.
+
+On Vite+, the second argument is your own Vite+ config:
+
+```ts
+// vite.config.ts
+import { photon } from "@photon-hq/vp-config";
+
+export default photon(
+  { type: "service" },
+  {
+    fmt: { printWidth: 100 },
+    lint: {
+      name: "repo/tools",
+      files: ["tools/**"],
+      rules: { "no-console": "off" },
+    },
+    test: { include: ["src/**/*.test.ts"] },
+  }
+).remove("photon/max-lines");
+```
+
+Your `lint` objects come after Photon's. Every other field is deep-merged with Vite's `mergeConfig`: your values win, and arrays are concatenated. The chained steps change the `lint` objects.
+
+`photonConfigs(options)` from `@photon-hq/oxlint-config` returns Photon's objects as an array, so `photonConfigs(options).map((config) => config.name)` lists the names. For `{ type: "service", packages: { "packages/schema": "lib" } }` they are:
 
 ```
 photon/ignores, photon/options, ultracite/core, ultracite/core/1, ultracite/core/2,
@@ -77,9 +99,9 @@ photon/type/lib@packages/schema, photon/role/tests, photon/role/vitest,
 photon/role/scripts, photon/role/config, photon/role/generated
 ```
 
-The [composer docs](https://github.com/liangmiQwQ/oxlint-flat-config/blob/main/docs/composer.md) list the other steps (`replace`, `insertBefore`, `insertAfter`, `overrideRules`, `removeRules`).
-
 shortcut: `oxlint-flat-config` 0.4.0 and `@oxlint-flat-config/composer` 0.3.1 have one maintainer. Both are MIT and pinned exactly, so nothing changes here until we bump them. If the project goes stale, vendor them into this package: the composer is about 270 lines and the flat config builder about 780.
+
+shortcut: Oxlint 1.94 resolves the thenable only because its loader returns the default export from an `async` function. Its docs ask for a plain object. The preset tests export `photon(...)` without `await`, so an Oxlint bump that drops this fails them.
 
 ## Options
 

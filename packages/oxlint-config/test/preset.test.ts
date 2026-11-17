@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import ultraciteCore from "ultracite/oxlint/core";
 import ultraciteVitest from "ultracite/oxlint/vitest";
 import { describe, expect, it } from "vitest";
-import { photon } from "../src/index.ts";
+import { photon, photonConfigs } from "../src/index.ts";
 import type { PhotonOptions } from "../src/index.ts";
 
 const oxlint = fileURLToPath(
@@ -17,12 +17,13 @@ const preset = fileURLToPath(new URL("../src/index.ts", import.meta.url));
 const lint = (
   files: Record<string, string>,
   options: Partial<PhotonOptions> = {},
-  steps = ""
+  steps = "",
+  extra = ""
 ): string[] => {
   const dir = mkdtempSync(path.join(tmpdir(), "photon-oxlint-"));
   writeFileSync(
     path.join(dir, "oxlint.config.ts"),
-    `import { composer, photon } from ${JSON.stringify(preset)};\nexport default await composer(photon(${JSON.stringify({ type: "service", ...options, typeAware: false })}))${steps};\n`
+    `import { photon } from ${JSON.stringify(preset)};\nexport default photon(${JSON.stringify({ type: "service", ...options, typeAware: false })}${extra})${steps};\n`
   );
   for (const [name, source] of Object.entries(files)) {
     mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
@@ -108,7 +109,7 @@ describe(photon, () => {
   });
 
   it("names every config object, so the composer can change it", () => {
-    const names = photon({
+    const names = photonConfigs({
       packages: { "packages/schema": "lib" },
       type: "service",
     }).map((config) => config.name);
@@ -118,6 +119,19 @@ describe(photon, () => {
     expect(
       lint({ "long.ts": long }, {}, '.remove("photon/max-lines")')
     ).not.toContain("eslint(max-lines)");
+  });
+
+  it("appends extra config objects after Photon's", () => {
+    const files = { "a.ts": "debugger;\nexport {};\n" };
+    expect(lint(files)).toContain("eslint(no-debugger)");
+    expect(
+      lint(
+        files,
+        {},
+        "",
+        ', { name: "repo/local", rules: { "no-debugger": "off" } }'
+      )
+    ).not.toContain("eslint(no-debugger)");
   });
 
   it("converts every field of Ultracite's presets", () => {
