@@ -1,0 +1,47 @@
+{
+  "name": "@photon-hq/oxlint-config",
+  "version": "0.1.0",
+  "description": "Photon's shared Oxlint rules: Ultracite's preset, pinned, plus Photon's project types and file roles",
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/photon-hq/toolchain-configs.git",
+    "directory": "packages/oxlint-config"
+  },
+  "bin": {
+    "photon-biome-ignore-codemod": "./dist/codemod.mjs"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "default": "./dist/index.mjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
+  "scripts": {
+    "build": "tsdown src/index.ts src/codemod.ts --dts --platform node"
+  },
+  "dependencies": {
+    "@eslint-community/eslint-plugin-eslint-comments": "4.8.1",
+    "eslint-plugin-antfu": "3.3.1",
+    "eslint-plugin-n": "18.5.0",
+    "eslint-plugin-regexp": "3.3.3",
+    "ultracite": "8.2.1"
+  },
+  "peerDependencies": {
+    "oxlint": "1.94.0",
+    "oxlint-tsgolint": "7.0.2007"
+  },
+  "peerDependenciesMeta": {
+    "oxlint-tsgolint": {
+      "optional": true
+    }
+  }
+}
