@@ -1,0 +1,39 @@
+{
+  "name": "@photon-hq/vp-config",
+  "version": "0.1.0",
+  "description": "Photon's lint and format config for Vite+",
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/photon-hq/toolchain-configs.git",
+    "directory": "packages/vp-config"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "default": "./dist/index.mjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
+  "scripts": {
+    "build": "tsdown src/index.ts --dts --platform node"
+  },
+  "dependencies": {
+    "@oxlint-flat-config/composer": "0.3.1",
+    "@photon-hq/oxfmt-config": "workspace:*",
+    "@photon-hq/oxlint-config": "workspace:*",
+    "oxfmt": "0.79.0",
+    "oxlint": "1.94.0",
+    "oxlint-flat-config": "0.4.0"
+  },
+  "peerDependencies": {
+    "vite-plus": "1.7.0"
+  }
+}

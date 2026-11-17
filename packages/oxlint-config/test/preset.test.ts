@@ -1,0 +1,236 @@
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import ultraciteCore from "ultracite/oxlint/core";
+import ultraciteVitest from "ultracite/oxlint/vitest";
+import { describe, expect, it } from "vitest";
+import { photon, photonConfigs } from "../src/index.ts";
+import type { PhotonOptions } from "../src/index.ts";
+
+const oxlint = fileURLToPath(
+  new URL("../../../node_modules/.bin/oxlint", import.meta.url)
+);
+const preset = fileURLToPath(new URL("../src/index.ts", import.meta.url));
+
+interface Diagnostic {
+  code: string;
+  filename: string;
+}
+
+const report = (
+  files: Record<string, string>,
+  options: Partial<PhotonOptions> = {},
+  steps = "",
+  extra = ""
+): Diagnostic[] => {
+  const dir = mkdtempSync(path.join(tmpdir(), "photon-oxlint-"));
+  writeFileSync(
+    path.join(dir, "oxlint.config.ts"),
+    `import { photon } from ${JSON.stringify(preset)};\nexport default photon(${JSON.stringify({ type: "service", ...options, typeAware: false })}${extra})${steps};\n`
+  );
+  for (const [name, source] of Object.entries(files)) {
+    mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+    writeFileSync(path.join(dir, name), source);
+  }
+  let stdout: string;
+  try {
+    stdout = execFileSync(oxlint, ["--format=json", ...Object.keys(files)], {
+      cwd: dir,
+      encoding: "utf-8",
+    });
+  } catch (error) {
+    ({ stdout } = error as { stdout: string });
+  }
+  return (JSON.parse(stdout) as { diagnostics: Diagnostic[] }).diagnostics;
+};
+
+const lint = (...args: Parameters<typeof report>): string[] =>
+  report(...args).map((d) => d.code);
+
+describe(photon, () => {
+  it("loads every JS plugin from the preset's own dependencies", () => {
+    const codes = lint({
+      "a.ts": [
+        "// eslint-enable no-console",
+        "export const re = /^\\s*=\\s*([^=]*)$/u;",
+        'export const b = Buffer.from(new Buffer("x"));',
+        'import x from "./node_modules/x/index.js";',
+        "export const y = x;",
+        "",
+      ].join("\n"),
+    });
+    expect(codes).toStrictEqual(
+      expect.arrayContaining([
+        "eslint-comments(no-unused-enable)",
+        "regexp(no-super-linear-backtracking)",
+        "n(no-deprecated-api)",
+        "antfu(no-import-node-modules-by-path)",
+      ])
+    );
+  });
+
+  it("caps files at 500 lines of code, but not tests", () => {
+    const long = `${Array.from({ length: 501 }, (_, i) => `export const v${i} = ${i};`).join("\n")}\n`;
+    expect(lint({ "long.ts": long })).toContain("eslint(max-lines)");
+    expect(lint({ "long.test.ts": long })).not.toContain("eslint(max-lines)");
+  });
+
+  it("keeps one class per file in a lib package under a service root", () => {
+    const options: PhotonOptions = {
+      packages: { "packages/schema": "lib" },
+      type: "service",
+    };
+    const twoClasses = "export class A {}\nexport class B {}\n";
+    expect(lint({ "a.ts": twoClasses }, options)).not.toContain(
+      "eslint(max-classes-per-file)"
+    );
+    expect(lint({ "packages/schema/a.ts": twoClasses }, options)).toContain(
+      "eslint(max-classes-per-file)"
+    );
+  });
+
+  it("turns off the vitest style rules it lists", () => {
+    const test = {
+      "a.test.ts": [
+        'import { expect, it } from "vitest";',
+        "",
+        'it("adds", () => {',
+        "  expect(1 + 1).toEqual(2);",
+        "});",
+        "",
+      ].join("\n"),
+    };
+    const offs = [
+      "vitest(prefer-strict-equal)",
+      "vitest(require-top-level-describe)",
+    ];
+    expect(lint(test, {}, '.remove("photon/role/vitest")')).toStrictEqual(
+      expect.arrayContaining(offs)
+    );
+    const codes = lint(test);
+    for (const code of offs) {
+      expect(codes).not.toContain(code);
+    }
+  });
+
+  it("names every config object, so the composer can change it", () => {
+    const names = photonConfigs({
+      packages: { "packages/schema": "lib" },
+      type: "service",
+    }).map((config) => config.name);
+    expect(names).toContain("photon/type/lib@packages/schema");
+    expect(new Set(names).size).toBe(names.length);
+    const long = `${Array.from({ length: 501 }, (_, i) => `export const v${i} = ${i};`).join("\n")}\n`;
+    expect(
+      lint({ "long.ts": long }, {}, '.remove("photon/max-lines")')
+    ).not.toContain("eslint(max-lines)");
+  });
+
+  it("allows process.exit only in service entrypoints, scripts and CLIs", () => {
+    const exits = (files: string[], options: Partial<PhotonOptions>) =>
+      report(
+        Object.fromEntries(files.map((file) => [file, "process.exit(1);\n"])),
+        options
+      )
+        .filter((d) => d.code === "unicorn(no-process-exit)")
+        .map((d) => d.filename)
+        .toSorted();
+    expect(
+      exits(["src/index.ts", "src/util.ts", "scripts/a.ts", "bin/b.ts"], {
+        type: "service",
+      })
+    ).toStrictEqual(["src/util.ts"]);
+    expect(
+      exits(["src/util.ts", "packages/lib/src/index.ts"], {
+        packages: { "packages/lib": "lib" },
+        type: "cli",
+      })
+    ).toStrictEqual(["packages/lib/src/index.ts"]);
+    expect(exits(["src/index.ts"], { type: "lib" })).toStrictEqual([
+      "src/index.ts",
+    ]);
+  });
+
+  it("keeps React rules out of a non-web package under a web root", () => {
+    const hook =
+      "declare function useThing(): void;\nexport function run() {\n  useThing();\n}\n";
+    expect(
+      report(
+        { "a.ts": hook, "packages/api/a.ts": hook },
+        { packages: { "packages/api": "service" }, type: "web" }
+      )
+        .filter((d) => d.code === "react-hooks(rules-of-hooks)")
+        .map((d) => d.filename)
+    ).toStrictEqual(["a.ts"]);
+  });
+
+  it("lets a nested package's type win over its outer package", () => {
+    const hook =
+      "declare function useThing(): void;\nexport function run() {\n  useThing();\n}\n";
+    expect(
+      report(
+        {
+          "packages/api/tool/a.ts": "process.exit(1);\n",
+          "packages/api/ui/a.ts": hook,
+        },
+        {
+          packages: {
+            "packages/api/tool": "cli",
+            "packages/api/ui": "web",
+            "packages/api": "service",
+          },
+          type: "web",
+        }
+      )
+        .filter((d) =>
+          ["react-hooks(rules-of-hooks)", "unicorn(no-process-exit)"].includes(
+            d.code
+          )
+        )
+        .map((d) => `${d.filename} ${d.code}`)
+    ).toStrictEqual(["packages/api/ui/a.ts react-hooks(rules-of-hooks)"]);
+  });
+
+  it("appends extra config objects after Photon's", () => {
+    const files = { "a.ts": "debugger;\nexport {};\n" };
+    expect(lint(files)).toContain("eslint(no-debugger)");
+    expect(
+      lint(
+        files,
+        {},
+        "",
+        ', { name: "repo/local", rules: { "no-debugger": "off" } }'
+      )
+    ).not.toContain("eslint(no-debugger)");
+  });
+
+  it("converts every field of Ultracite's presets", () => {
+    const presets = [ultraciteCore, ultraciteVitest];
+    // fromOxlint keeps rules and each override's files and rules, and ignorePatterns go to photon/ignores. It drops plugins, because flat config enables every built-in plugin, and env, which extends never applied.
+    expect(
+      new Set(presets.flatMap((config) => Object.keys(config)))
+    ).toStrictEqual(
+      new Set(["env", "ignorePatterns", "overrides", "plugins", "rules"])
+    );
+    const overrideKeys = presets.flatMap((config) =>
+      (config.overrides ?? []).flatMap((override) => Object.keys(override))
+    );
+    expect(new Set(overrideKeys)).toStrictEqual(
+      new Set(["files", "plugins", "rules"])
+    );
+  });
+
+  it("matches an ignore pattern without a slash at any depth", () => {
+    const files = {
+      "a.ts": "debugger;\n",
+      "packages/a/vendor/x.ts": "debugger;\n",
+    };
+    const debuggers = (options: Partial<PhotonOptions>) =>
+      lint(files, options).filter((code) => code === "eslint(no-debugger)");
+    expect(debuggers({})).toHaveLength(2);
+    expect(debuggers({ ignorePatterns: ["vendor"] })).toHaveLength(1);
+    expect(debuggers({ ignorePatterns: ["*.ts", "!x.ts"] })).toHaveLength(1);
+  });
+});

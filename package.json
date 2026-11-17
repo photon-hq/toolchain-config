@@ -1,0 +1,30 @@
+{
+  "name": "toolchain-configs",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "pnpm -r build",
+    "check": "pnpm build && pnpm lint && pnpm fmt:check && pnpm typecheck && pnpm test",
+    "fmt": "oxfmt",
+    "fmt:check": "oxfmt --check",
+    "lint": "oxlint",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@photon-hq/oxfmt-config": "workspace:*",
+    "@photon-hq/oxlint-config": "workspace:*",
+    "@types/node": "^24.19.2",
+    "oxfmt": "0.79.0",
+    "oxlint": "1.94.0",
+    "oxlint-tsgolint": "7.0.2007",
+    "tsdown": "0.23.7",
+    "typescript": "7.0.2",
+    "vite-plus": "1.7.0",
+    "vitest": "5.1.0"
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "packageManager": "pnpm@12.11.2"
+}
