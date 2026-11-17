@@ -4,7 +4,7 @@ Photon's shared lint and format configs. They replace Biome with Oxlint and Oxfm
 
 | Package | What it gives you |
 | --- | --- |
-| `@photon-hq/oxlint-config` | `photon(options)`: Ultracite 8.2.1's Oxlint preset (core and vitest), pinned, with Photon's project types, file roles and extra plugins. Also the `photon-biome-ignore-codemod` CLI. |
+| `@photon-hq/oxlint-config` | `photon(options)`: Ultracite 8.2.1's Oxlint preset (core and vitest), pinned, with Photon's project types, file roles and extra plugins, as named flat config objects. Also `defineConfig`, `composer` and the `photon-biome-ignore-codemod` CLI. |
 | `@photon-hq/oxfmt-config` | Ultracite's Oxfmt preset with Biome-style import sorting. |
 | `@photon-hq/vp-config` | The `lint`, `fmt`, `staged` and `test` blocks for a Vite+ `vite.config.ts`. |
 
@@ -16,8 +16,7 @@ A service with plain Oxlint and Oxfmt:
 
 ```ts
 // oxlint.config.ts
-import { photon } from "@photon-hq/oxlint-config";
-import { defineConfig } from "oxlint";
+import { defineConfig, photon } from "@photon-hq/oxlint-config";
 
 export default defineConfig(photon({ type: "service" }));
 ```
@@ -34,22 +33,59 @@ A library monorepo on Vite+, with one service package:
 
 ```ts
 // vite.config.ts
-import { photon } from "@photon-hq/vp-config";
-import { defineConfig } from "vite-plus";
+import { defineConfig, photon } from "@photon-hq/vp-config";
 
-export default defineConfig({
-  ...photon({ type: "lib", packages: { "apps/api": "service" } }),
-});
+export default defineConfig(
+  photon({ type: "lib", packages: { "apps/api": "service" } })
+);
 ```
 
 A React app: `photon({ type: "web" })`. It adds Ultracite's React rules and the browser environment.
+
+## Change the config
+
+`photon()` returns an array of [oxlint-flat-config](https://github.com/liangmiQwQ/oxlint-flat-config) objects, each with a `name`. To change one, pass the array to `composer` and change the object by name. `override` merges `rules` key by key, and `remove` drops the object:
+
+```ts
+// oxlint.config.ts
+import { composer, photon } from "@photon-hq/oxlint-config";
+
+export default await composer(photon({ type: "service" }))
+  .override("photon/base", { rules: { "no-await-in-loop": "error" } })
+  .remove("photon/max-lines")
+  .append({ files: ["tools/**"], rules: { "no-console": "off" } });
+```
+
+On Vite+, import `composer` from `@photon-hq/vp-config` instead. It takes the whole config and changes its `lint` block:
+
+```ts
+// vite.config.ts
+import { composer, photon } from "@photon-hq/vp-config";
+
+export default await composer(photon({ type: "service" })).remove(
+  "photon/max-lines"
+);
+```
+
+`photon(options).map((config) => config.name)` lists the names. For `{ type: "service", packages: { "packages/schema": "lib" } }` they are:
+
+```
+photon/ignores, photon/options, ultracite/core, ultracite/core/1, ultracite/core/2,
+ultracite/vitest/1, photon/base, photon/regexp, photon/node, photon/comments,
+photon/imports, photon/max-lines, photon/type/service, photon/type/service/entrypoints,
+photon/type/lib@packages/schema, photon/role/tests, photon/role/vitest,
+photon/role/scripts, photon/role/config, photon/role/generated
+```
+
+The [composer docs](https://github.com/liangmiQwQ/oxlint-flat-config/blob/main/docs/composer.md) list the other steps (`replace`, `insertBefore`, `insertAfter`, `overrideRules`, `removeRules`).
+
+shortcut: `oxlint-flat-config` 0.4.0 and `@oxlint-flat-config/composer` 0.3.1 have one maintainer. Both are MIT and pinned exactly, so nothing changes here until we bump them. If the project goes stale, vendor them into this package: the composer is about 270 lines and the flat config builder about 780.
 
 ## Options
 
 - `type`: `service`, `lib`, `cli` or `web`. `service` allows several classes per file, and `process.exit` in `src/index`, `src/main` and `src/server`.
 - `packages`: a type per monorepo directory, when it differs from `type`.
-- `ignorePatterns`: globs to ignore on top of the shared list.
-- `blocks`: replace a named block, or drop it with `false`. `photonBlocks(options)` lists the names, for example `photon/max-lines` and `photon/role/tests`.
+- `ignorePatterns`: globs to ignore on top of the shared list. A pattern without `/`, like `vendor`, matches at any depth.
 - `typeAware`: type-aware rules, on by default.
 
 ## Type-aware lint and type check

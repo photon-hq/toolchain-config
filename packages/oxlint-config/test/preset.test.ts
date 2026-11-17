@@ -3,8 +3,10 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import ultraciteCore from "ultracite/oxlint/core";
+import ultraciteVitest from "ultracite/oxlint/vitest";
 import { describe, expect, it } from "vitest";
-import { photonBlocks } from "../src/index.ts";
+import { photon } from "../src/index.ts";
 import type { PhotonOptions } from "../src/index.ts";
 
 const oxlint = fileURLToPath(
@@ -14,12 +16,13 @@ const preset = fileURLToPath(new URL("../src/index.ts", import.meta.url));
 
 const lint = (
   files: Record<string, string>,
-  options: Partial<PhotonOptions> = {}
+  options: Partial<PhotonOptions> = {},
+  steps = ""
 ): string[] => {
   const dir = mkdtempSync(path.join(tmpdir(), "photon-oxlint-"));
   writeFileSync(
     path.join(dir, "oxlint.config.ts"),
-    `import { photon } from ${JSON.stringify(preset)};\nexport default photon(${JSON.stringify({ type: "service", ...options, typeAware: false })});\n`
+    `import { composer, photon } from ${JSON.stringify(preset)};\nexport default await composer(photon(${JSON.stringify({ type: "service", ...options, typeAware: false })}))${steps};\n`
   );
   for (const [name, source] of Object.entries(files)) {
     mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
@@ -38,7 +41,7 @@ const lint = (
   return report.diagnostics.map((d) => d.code);
 };
 
-describe("photon", () => {
+describe(photon, () => {
   it("loads every JS plugin from the preset's own dependencies", () => {
     const codes = lint({
       "a.ts": [
@@ -81,7 +84,7 @@ describe("photon", () => {
   });
 
   it("turns off the vitest style rules it lists", () => {
-    const codes = lint({
+    const test = {
       "a.test.ts": [
         'import { expect, it } from "vitest";',
         "",
@@ -90,28 +93,57 @@ describe("photon", () => {
         "});",
         "",
       ].join("\n"),
-    });
-    expect(codes).not.toContain("vitest(prefer-strict-equal)");
-    expect(codes).not.toContain("vitest(require-top-level-describe)");
-  });
-});
-
-describe(photonBlocks, () => {
-  it("names monorepo packages and drops blocks by name", () => {
-    const names = Object.keys(
-      photonBlocks({
-        blocks: { "photon/max-lines": false },
-        packages: { "packages/schema": "lib" },
-        type: "service",
-      })
+    };
+    const offs = [
+      "vitest(prefer-strict-equal)",
+      "vitest(require-top-level-describe)",
+    ];
+    expect(lint(test, {}, '.remove("photon/role/vitest")')).toStrictEqual(
+      expect.arrayContaining(offs)
     );
-    expect(names).toContain("photon/type/lib@packages/schema");
-    expect(names).not.toContain("photon/max-lines");
+    const codes = lint(test);
+    for (const code of offs) {
+      expect(codes).not.toContain(code);
+    }
   });
 
-  it("rejects an unknown block name", () => {
-    expect(() =>
-      photonBlocks({ blocks: { "photon/nope": false }, type: "lib" })
-    ).toThrow(/Unknown block/u);
+  it("names every config object, so the composer can change it", () => {
+    const names = photon({
+      packages: { "packages/schema": "lib" },
+      type: "service",
+    }).map((config) => config.name);
+    expect(names).toContain("photon/type/lib@packages/schema");
+    expect(new Set(names).size).toBe(names.length);
+    const long = `${Array.from({ length: 501 }, (_, i) => `export const v${i} = ${i};`).join("\n")}\n`;
+    expect(
+      lint({ "long.ts": long }, {}, '.remove("photon/max-lines")')
+    ).not.toContain("eslint(max-lines)");
+  });
+
+  it("converts every field of Ultracite's presets", () => {
+    const presets = [ultraciteCore, ultraciteVitest];
+    // fromOxlint keeps rules and each override's files and rules, and ignorePatterns go to photon/ignores. It drops plugins, because flat config enables every built-in plugin, and env, which extends never applied.
+    expect(
+      new Set(presets.flatMap((config) => Object.keys(config)))
+    ).toStrictEqual(
+      new Set(["env", "ignorePatterns", "overrides", "plugins", "rules"])
+    );
+    const overrideKeys = presets.flatMap((config) =>
+      (config.overrides ?? []).flatMap((override) => Object.keys(override))
+    );
+    expect(new Set(overrideKeys)).toStrictEqual(
+      new Set(["files", "plugins", "rules"])
+    );
+  });
+
+  it("matches an ignore pattern without a slash at any depth", () => {
+    const files = {
+      "a.ts": "debugger;\n",
+      "packages/a/vendor/x.ts": "debugger;\n",
+    };
+    const debuggers = (options: Partial<PhotonOptions>) =>
+      lint(files, options).filter((code) => code === "eslint(no-debugger)");
+    expect(debuggers({})).toHaveLength(2);
+    expect(debuggers({ ignorePatterns: ["vendor"] })).toHaveLength(1);
   });
 });

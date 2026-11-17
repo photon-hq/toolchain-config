@@ -26,10 +26,12 @@
     "build": "tsdown src/index.ts --dts --platform node"
   },
   "dependencies": {
+    "@oxlint-flat-config/composer": "0.3.1",
     "@photon-hq/oxfmt-config": "workspace:*",
     "@photon-hq/oxlint-config": "workspace:*",
     "oxfmt": "0.79.0",
-    "oxlint": "1.94.0"
+    "oxlint": "1.94.0",
+    "oxlint-flat-config": "0.4.0"
   },
   "peerDependencies": {
     "vite-plus": "1.7.0"

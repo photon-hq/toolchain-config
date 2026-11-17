@@ -1,13 +1,13 @@
 import { fileURLToPath } from "node:url";
-import type {
-  ExternalPluginEntry,
-  OxlintConfig,
-  OxlintEnv,
-  OxlintOverride,
-} from "oxlint";
+import type { ExternalPluginEntry, OxlintConfig, OxlintEnv } from "oxlint";
+import { globalIgnores } from "oxlint-flat-config";
+import type { FlatConfigItem } from "oxlint-flat-config";
 import ultraciteCore from "ultracite/oxlint/core";
 import ultraciteReact from "ultracite/oxlint/react";
 import ultraciteVitest from "ultracite/oxlint/vitest";
+
+export { composer } from "@oxlint-flat-config/composer";
+export { defineConfig } from "oxlint-flat-config";
 
 export type ProjectType = "cli" | "lib" | "service" | "web";
 
@@ -16,10 +16,8 @@ export interface PhotonOptions {
   type: ProjectType;
   /** Types for monorepo packages that differ from `type`, by directory: `{ "packages/schema": "lib" }`. */
   packages?: Record<string, ProjectType>;
-  /** Globs to ignore on top of the shared list. */
+  /** Globs to ignore on top of the shared list. Like Oxlint's `ignorePatterns`, `vendor` matches at any depth. */
   ignorePatterns?: string[];
-  /** Replace a named block, or drop it with `false`. `photonBlocks()` lists the names. */
-  blocks?: Record<string, OxlintConfig | false>;
   /** Type-aware rules, which need `oxlint-tsgolint` and a TS 7 compatible tsconfig. Defaults to `true`. */
   typeAware?: boolean;
 }
@@ -40,14 +38,6 @@ const commentsPlugin = resolvePlugin(
   "@eslint-community/eslint-plugin-eslint-comments"
 );
 const antfuPlugin = resolvePlugin("antfu", "eslint-plugin-antfu");
-
-/** Every JS plugin the blocks load. Oxlint reads them from `extends`; the root lists them again for tools such as Knip. */
-export const jsPlugins: ExternalPluginEntry[] = [
-  regexpPlugin,
-  nodePlugin,
-  commentsPlugin,
-  antfuPlugin,
-];
 
 const sourceExtensions = "{ts,tsx,mts,cts,js,jsx,mjs,cjs}";
 
@@ -87,44 +77,57 @@ const envFor = (type: ProjectType): OxlintEnv =>
     ? { browser: true, es2024: true }
     : { es2024: true, node: true };
 
-const typeBlock = (type: ProjectType, dir: string): OxlintConfig => {
-  const scoped = (patterns: string[]): string[] =>
-    dir === "." ? patterns : patterns.map((p) => `${dir}/${p}`);
-  const files = scoped(["**"]);
-  const overrides: OxlintOverride[] = [{ env: envFor(type), files }];
-  if (type === "service") {
-    overrides.push(
-      {
-        files,
-        rules: {
-          // ConnectRPC handlers, Restate services and error types are classes.
-          "max-classes-per-file": "off",
-        },
+/**
+ * An Oxlint preset as flat config: its rules, then one object per override, named `<name>/<n>`.
+ * `plugins` is dropped because flat config enables every built-in plugin. `env` and
+ * `ignorePatterns` are dropped because Oxlint never applied them through `extends`.
+ */
+const fromOxlint = (
+  name: string,
+  { overrides = [], rules }: OxlintConfig
+): FlatConfigItem[] => [
+  ...(rules === undefined ? [] : [{ name, rules }]),
+  ...overrides.map((override, index) => ({
+    files: override.files,
+    name: `${name}/${index + 1}`,
+    rules: override.rules ?? {},
+  })),
+];
+
+const typeConfigs = (type: ProjectType, dir?: string): FlatConfigItem[] => {
+  const scope = dir === undefined ? {} : { basePath: dir };
+  const name =
+    dir === undefined ? `photon/type/${type}` : `photon/type/${type}@${dir}`;
+  const configs: FlatConfigItem[] = [
+    {
+      ...scope,
+      env: envFor(type),
+      name,
+      rules: {
+        // ConnectRPC handlers, Restate services and error types are classes. A package of another type under a service root turns it back on.
+        ...(type === "service" && { "max-classes-per-file": "off" }),
+        ...(type !== "service" &&
+          dir !== undefined && { "max-classes-per-file": "error" }),
+        ...(type === "web" && ultraciteReact.rules),
       },
-      {
-        files: scoped(globs.entrypoints),
-        rules: { "unicorn/no-process-exit": "off" },
-      }
-    );
-  }
-  if (type !== "service" && dir !== ".") {
-    // A service root turns this off for every file, so a package of another type turns it back on.
-    overrides.push({ files, rules: { "max-classes-per-file": "error" } });
-  }
-  if (type === "web") {
-    overrides.push({
-      files,
-      plugins: ultraciteReact.plugins,
-      rules: ultraciteReact.rules,
+    },
+  ];
+  if (type === "service") {
+    configs.push({
+      ...scope,
+      files: globs.entrypoints,
+      name: `${name}/entrypoints`,
+      rules: { "unicorn/no-process-exit": "off" },
     });
   }
-  return { overrides };
+  return configs;
 };
 
-const staticBlocks: Record<string, OxlintConfig> = {
-  "ultracite/core": ultraciteCore,
-  "ultracite/vitest": ultraciteVitest,
-  "photon/base": {
+const sharedConfigs: FlatConfigItem[] = [
+  ...fromOxlint("ultracite/core", ultraciteCore),
+  ...fromOxlint("ultracite/vitest", ultraciteVitest),
+  {
+    name: "photon/base",
     rules: {
       // Restate handlers and migrations await in order on purpose (1,094 biome-ignore comments say so).
       "no-await-in-loop": "off",
@@ -138,8 +141,9 @@ const staticBlocks: Record<string, OxlintConfig> = {
       "unicorn/no-await-expression-member": "off",
     },
   },
-  "photon/regexp": {
+  {
     jsPlugins: [regexpPlugin],
+    name: "photon/regexp",
     rules: {
       "regexp/no-contradiction-with-assertion": "error",
       "regexp/no-dupe-disjunctions": "error",
@@ -162,26 +166,30 @@ const staticBlocks: Record<string, OxlintConfig> = {
       "regexp/strict": "error",
     },
   },
-  "photon/node": {
+  {
     jsPlugins: [nodePlugin],
+    name: "photon/node",
     rules: { "n/no-deprecated-api": "error" },
   },
-  "photon/comments": {
+  {
     jsPlugins: [commentsPlugin],
+    name: "photon/comments",
     rules: {
       "eslint-comments/no-aggregating-enable": "error",
       "eslint-comments/no-duplicate-disable": "error",
       "eslint-comments/no-unused-enable": "error",
     },
   },
-  "photon/imports": {
+  {
     jsPlugins: [antfuPlugin],
+    name: "photon/imports",
     rules: {
       "antfu/no-import-dist": "error",
       "antfu/no-import-node-modules-by-path": "error",
     },
   },
-  "photon/max-lines": {
+  {
+    name: "photon/max-lines",
     rules: {
       "max-lines": [
         "error",
@@ -189,118 +197,92 @@ const staticBlocks: Record<string, OxlintConfig> = {
       ],
     },
   },
-};
+];
 
-const roleBlocks: Record<string, OxlintConfig> = {
-  "photon/role/tests": {
-    overrides: [
-      {
-        files: globs.tests,
-        rules: {
-          "max-lines": "off",
-          // Mocks and fixtures are loosely typed on purpose, and a wrong test fails when it runs.
-          "promise/avoid-new": "off",
-          "require-await": "off",
-          "typescript/no-confusing-void-expression": "off",
-          "typescript/no-unsafe-argument": "off",
-          "typescript/no-unsafe-assignment": "off",
-          "typescript/no-unsafe-call": "off",
-          "typescript/no-unsafe-member-access": "off",
-          "typescript/no-unsafe-return": "off",
-          "typescript/no-unsafe-type-assertion": "off",
-          "typescript/promise-function-async": "off",
-          "typescript/strict-boolean-expressions": "off",
-          "typescript/strict-void-return": "off",
-          // `expect(mock.method).toHaveBeenCalled()` is the usual false positive.
-          "typescript/unbound-method": "off",
-          "unicorn/consistent-function-scoping": "off",
-          "unicorn/no-useless-undefined": "off",
-        },
-      },
-      {
-        files: globs.vitest,
-        // Oxlint ignores a plugin's rules in an override that doesn't enable the plugin.
-        plugins: ["vitest"],
-        rules: {
-          "vitest/consistent-test-it": "off",
-          "vitest/max-expects": "off",
-          // Suggests `toBeFalsy()` for `toBe(false)`, a weaker assertion.
-          "vitest/prefer-to-be-falsy": "off",
-          "vitest/prefer-to-be-truthy": "off",
-          "vitest/prefer-expect-resolves": "off",
-          // `toStrictEqual` fails on class instances and undefined keys that `toEqual` accepts on purpose.
-          "vitest/prefer-strict-equal": "off",
-          "vitest/require-mock-type-parameters": "off",
-          "vitest/require-top-level-describe": "off",
-        },
-      },
-    ],
+const roleConfigs: FlatConfigItem[] = [
+  {
+    files: globs.tests,
+    name: "photon/role/tests",
+    rules: {
+      "max-lines": "off",
+      // Mocks and fixtures are loosely typed on purpose, and a wrong test fails when it runs.
+      "promise/avoid-new": "off",
+      "require-await": "off",
+      "typescript/no-confusing-void-expression": "off",
+      "typescript/no-unsafe-argument": "off",
+      "typescript/no-unsafe-assignment": "off",
+      "typescript/no-unsafe-call": "off",
+      "typescript/no-unsafe-member-access": "off",
+      "typescript/no-unsafe-return": "off",
+      "typescript/no-unsafe-type-assertion": "off",
+      "typescript/promise-function-async": "off",
+      "typescript/strict-boolean-expressions": "off",
+      "typescript/strict-void-return": "off",
+      // `expect(mock.method).toHaveBeenCalled()` is the usual false positive.
+      "typescript/unbound-method": "off",
+      "unicorn/consistent-function-scoping": "off",
+      "unicorn/no-useless-undefined": "off",
+    },
   },
-  "photon/role/scripts": {
-    overrides: [
-      {
-        env: { node: true },
-        files: globs.scripts,
-        rules: { "unicorn/no-process-exit": "off" },
-      },
-    ],
+  {
+    files: globs.vitest,
+    name: "photon/role/vitest",
+    rules: {
+      "vitest/consistent-test-it": "off",
+      "vitest/max-expects": "off",
+      // Suggests `toBeFalsy()` for `toBe(false)`, a weaker assertion.
+      "vitest/prefer-to-be-falsy": "off",
+      "vitest/prefer-to-be-truthy": "off",
+      "vitest/prefer-expect-resolves": "off",
+      // `toStrictEqual` fails on class instances and undefined keys that `toEqual` accepts on purpose.
+      "vitest/prefer-strict-equal": "off",
+      "vitest/require-mock-type-parameters": "off",
+      "vitest/require-top-level-describe": "off",
+    },
   },
-  "photon/role/config": {
-    overrides: [
-      {
-        files: globs.config,
-        // Config files import untyped plugin packages.
-        rules: {
-          "typescript/no-unsafe-assignment": "off",
-          "typescript/no-unsafe-call": "off",
-          "typescript/no-unsafe-member-access": "off",
-        },
-      },
-    ],
+  {
+    env: { node: true },
+    files: globs.scripts,
+    name: "photon/role/scripts",
+    rules: { "unicorn/no-process-exit": "off" },
   },
-  "photon/role/generated": {
-    overrides: [{ files: globs.generated, rules: { "max-lines": "off" } }],
+  {
+    files: globs.config,
+    name: "photon/role/config",
+    // Config files import untyped plugin packages.
+    rules: {
+      "typescript/no-unsafe-assignment": "off",
+      "typescript/no-unsafe-call": "off",
+      "typescript/no-unsafe-member-access": "off",
+    },
   },
-};
-
-/** The named blocks `photon()` extends, in order. Later blocks win. */
-export const photonBlocks = (
-  options: PhotonOptions
-): Record<string, OxlintConfig> => {
-  const named: Record<string, OxlintConfig> = {
-    ...staticBlocks,
-    [`photon/type/${options.type}`]: typeBlock(options.type, "."),
-  };
-  for (const [dir, type] of Object.entries(options.packages ?? {})) {
-    named[`photon/type/${type}@${dir}`] = typeBlock(type, dir);
-  }
-  Object.assign(named, roleBlocks);
-  const unknown = Object.keys(options.blocks ?? {}).find(
-    (name) => !(name in named)
-  );
-  if (unknown !== undefined) {
-    throw new Error(
-      `Unknown block "${unknown}". Known blocks: ${Object.keys(named).join(", ")}`
-    );
-  }
-  const blocks: Record<string, OxlintConfig> = {};
-  for (const [name, block] of Object.entries(named)) {
-    const replacement = options.blocks?.[name];
-    if (replacement !== false) {
-      blocks[name] = replacement ?? block;
-    }
-  }
-  return blocks;
-};
+  {
+    files: globs.generated,
+    name: "photon/role/generated",
+    rules: { "max-lines": "off" },
+  },
+];
 
 /**
- * A complete root config. Oxlint doesn't inherit `env`, `globals`, `settings`,
- * `ignorePatterns` or `options` through `extends`, so they are set here.
+ * Photon's config as named flat config objects, in order. Build it with `defineConfig`,
+ * or change it by name with `composer` first. `photon(options).map((c) => c.name)` lists the names.
  */
-export const photon = (options: PhotonOptions): OxlintConfig => ({
-  env: envFor(options.type),
-  extends: Object.values(photonBlocks(options)),
-  ignorePatterns: [...ignorePatterns, ...(options.ignorePatterns ?? [])],
-  jsPlugins,
-  options: { typeAware: options.typeAware ?? true },
-});
+export const photon = (options: PhotonOptions): FlatConfigItem[] => [
+  globalIgnores(
+    [
+      ...ignorePatterns,
+      // Flat config anchors a pattern without `/` to the config's directory, Oxlint matched it at any depth.
+      ...(options.ignorePatterns ?? []).map((pattern) =>
+        pattern.includes("/") ? pattern : `**/${pattern}`
+      ),
+    ],
+    "photon/ignores"
+  ),
+  { name: "photon/options", options: { typeAware: options.typeAware ?? true } },
+  ...sharedConfigs,
+  ...typeConfigs(options.type),
+  ...Object.entries(options.packages ?? {}).flatMap(([dir, type]) =>
+    typeConfigs(type, dir)
+  ),
+  ...roleConfigs,
+];
