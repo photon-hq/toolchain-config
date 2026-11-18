@@ -210,6 +210,46 @@ const sharedConfigs: FlatConfigItem[] = [
     },
   },
   {
+    jsPlugins: [
+      resolvePlugin("anti-slop", "../plugins/anti-slop.generated.mjs"),
+    ],
+    name: "photon/anti-slop",
+    rules: {
+      "anti-slop/no-chained-type-assertions": "error",
+      "anti-slop/no-conditional-empty-object-spread": "error",
+      "anti-slop/no-known-value-widening": "error",
+      "anti-slop/no-object-parameters": "error",
+      "anti-slop/no-reduce-accumulator-copy": "error",
+      "anti-slop/no-reflect-apply": "error",
+      "anti-slop/no-reflect-get": "error",
+      "anti-slop/no-runtime-typeof": "error",
+      "anti-slop/no-unknown-parameters": "error",
+      "anti-slop/no-unknown-returns": "error",
+      "anti-slop/no-unknown-type-aliases": "error",
+      "anti-slop/no-unsafe-dictionary-type": "error",
+      "anti-slop/no-widen-then-assert": "error",
+      "anti-slop/require-readable-spacing": "error",
+      "anti-slop/require-safety-comment-for-type-assertion": "error",
+    },
+  },
+  {
+    jsPlugins: [
+      resolvePlugin("landmines-testing", "@interfere/landmines/testing"),
+      resolvePlugin("landmines-structure", "@interfere/landmines/structure"),
+    ],
+    name: "photon/landmines",
+    rules: {
+      "landmines-testing/no-fixed-sleep": "error",
+      "landmines-testing/no-flake-masking": "error",
+      "landmines-testing/no-test-doubles": "error",
+      "landmines-testing/no-unsignaled-poll": "error",
+      "landmines-testing/strict-msw": "error",
+      "landmines-structure/colocated-tests": "error",
+      "landmines-structure/package-exports": "error",
+      "landmines-structure/test-file-names": "error",
+    },
+  },
+  {
     name: "photon/max-lines",
     rules: {
       "max-lines": [
