@@ -46,21 +46,25 @@ const outcomes: Outcome[] = [];
 const notParsed: Record<string, string> = {};
 const written = new Map<
   string,
-  { lines: string[]; directives: Directive[]; source: string }
+  { lines: string[]; directives: Directive[]; eol: string; source: string }
 >();
 for (const file of files) {
   const source = readFileSync(file, "utf-8");
   if (!source.includes("biome-ignore")) {
     continue;
   }
-  const result = rewrite(source, file);
+  // shortcut: the codemod works on LF and writes a file with any CRLF back as all CRLF, fine while no repository mixes line endings.
+  const eol = source.includes("\r\n") ? "\r\n" : "\n";
+  const lf = source.replaceAll("\r\n", "\n");
+  const result = rewrite(lf, file);
   outcomes.push(...result.outcomes);
   if (result.error !== undefined) {
     notParsed[file] = result.error;
   }
-  if (result.text !== source) {
+  if (result.text !== lf) {
     written.set(file, {
       directives: result.directives,
+      eol,
       lines: result.text.split("\n"),
       source,
     });
@@ -68,8 +72,8 @@ for (const file of files) {
 }
 
 const writeAll = (): void => {
-  for (const [file, { lines }] of written) {
-    writeFileSync(file, lines.join("\n"));
+  for (const [file, { eol, lines }] of written) {
+    writeFileSync(file, lines.join(eol));
   }
 };
 

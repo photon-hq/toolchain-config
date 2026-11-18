@@ -94,6 +94,13 @@ describe("biome-ignore codemod", () => {
     expect(readFileSync(path.join(dir, "a.ts"), "utf-8")).toBe(converted);
   });
 
+  it("keeps CRLF line endings", () => {
+    const crlf = (text: string): string => text.replaceAll("\n", "\r\n");
+    const dir = repo({ "a.ts": crlf(suppressed) });
+    run(dir, ["--no-prune"]);
+    expect(readFileSync(path.join(dir, "a.ts"), "utf-8")).toBe(crlf(converted));
+  });
+
   it("lists a file it can't parse as not parsed and leaves it alone", () => {
     const broken = `${suppressed}const x = ;\n`;
     const dir = repo({ "a.ts": suppressed, "b.ts": broken });
