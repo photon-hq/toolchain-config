@@ -27,6 +27,7 @@ describe(rewrite, () => {
       "// biome-ignore lint/performance/useTopLevelRegex: hot path\nconst r = /a/;",
       "a.tsx"
     );
+
     expect(result.text).toBe("const r = /a/;");
     expect(result.outcomes).toStrictEqual([
       { biomeRule: "lint/performance/useTopLevelRegex", result: "dropped" },
@@ -94,6 +95,7 @@ describe(rewrite, () => {
   it("keeps a suppression for a rule the map lacks", () => {
     const source =
       "// biome-ignore lint/nursery/noMadeUpRule: reason\nconst x = 1;";
+
     const result = rewrite(source, "a.tsx");
     expect(result.text).toBe(source);
     expect(result.outcomes).toStrictEqual([
@@ -120,6 +122,7 @@ describe(rewrite, () => {
       ].join("\n"),
       "a.tsx"
     );
+
     expect(result.text).toBe(
       [
         "// biome-ignore format: preserve layout",
@@ -136,6 +139,7 @@ describe(rewrite, () => {
   it("leaves suppression text inside a string alone", () => {
     const source =
       'const example = "// biome-ignore lint/suspicious/noDebugger: example";';
+
     expect(rewrite(source, "a.tsx")).toStrictEqual({
       directives: [],
       outcomes: [],
@@ -163,12 +167,14 @@ describe(rewrite, () => {
         "debugger;",
       ].join("\n")
     );
+
     const source = [
       "// biome-ignore lint/suspicious/noDebugger: intentional",
       "/*",
       "explanation",
       "*/ debugger;",
     ].join("\n");
+
     const result = rewrite(source, "a.tsx");
     expect(result.text).toBe(source);
     expect(result.outcomes.map((o) => o.result)).toStrictEqual(["unhandled"]);
@@ -180,6 +186,7 @@ describe(rewrite, () => {
       "// oxlint-disable-next-line no-console",
       "console.log(value as any);",
     ].join("\n");
+
     const result = rewrite(source, "a.tsx");
     expect(result.text).toBe(source);
     expect(result.outcomes.map((o) => o.result)).toStrictEqual(["unhandled"]);
@@ -195,6 +202,7 @@ describe(rewrite, () => {
       ].join("\n"),
       "a.tsx"
     );
+
     expect(result.text).toBe(
       [
         "// oxlint-disable no-bitwise -- flags",
@@ -240,6 +248,7 @@ describe(rewrite, () => {
       "const c = /[// biome-ignore lint/suspicious/noDebugger: x]/u;",
       "debugger;",
     ].join("\n");
+
     expect(rewrite(source, "a.ts")).toStrictEqual({
       directives: [],
       outcomes: [],
@@ -250,6 +259,7 @@ describe(rewrite, () => {
   it("leaves a file it can't parse unchanged and says why", () => {
     const source =
       "// biome-ignore lint/suspicious/noDebugger: intentional\ndebugger;\nconst x = ;\n";
+
     expect(rewrite(source, "a.ts")).toStrictEqual({
       directives: [],
       error: "Unexpected token (line 3)",
@@ -279,6 +289,7 @@ describe(rewrite, () => {
       "  </div>",
       ");",
     ].join("\n");
+
     const result = rewrite(source, "a.tsx");
     expect(result.text).toBe(source);
     expect(result.outcomes.map((o) => o.result)).toStrictEqual(["unhandled"]);

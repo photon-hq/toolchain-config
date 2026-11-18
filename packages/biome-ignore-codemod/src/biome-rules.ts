@@ -2,7 +2,7 @@
 // Generated from the PLAT-618 rule map (the "sources" metadata of each Biome
 // rule), plus hand-mapped rules that Ultracite's Oxlint preset leaves off.
 // An empty list means Oxlint has no equivalent, so the suppression is dropped.
-export const biomeToOxlint: Record<string, string[]> = {
+const rules = {
   noAdjacentSpacesInRegex: ["no-regex-spaces"],
   noAlert: ["no-alert"],
   noArguments: ["prefer-rest-params"],
@@ -249,3 +249,7 @@ export const biomeToOxlint: Record<string, string[]> = {
   useVarsOnTop: ["vars-on-top"],
   useYield: ["require-yield"],
 };
+
+export const biomeToOxlint: ReadonlyMap<string, string[]> = new Map(
+  Object.entries(rules)
+);
