@@ -43,20 +43,28 @@ const files = execFileSync("git", ["ls-files", "-z", "--cached"], {
   .filter((file) => SOURCE.test(file) && existsSync(file));
 
 const outcomes: Outcome[] = [];
+const notParsed: Record<string, string> = {};
 const written = new Map<
   string,
-  { lines: string[]; directives: Directive[]; source: string }
+  { lines: string[]; directives: Directive[]; eol: string; source: string }
 >();
 for (const file of files) {
   const source = readFileSync(file, "utf-8");
   if (!source.includes("biome-ignore")) {
     continue;
   }
-  const result = rewrite(source);
+  // shortcut: the codemod works on LF and writes a file with any CRLF back as all CRLF, fine while no repository mixes line endings.
+  const eol = source.includes("\r\n") ? "\r\n" : "\n";
+  const lf = source.replaceAll("\r\n", "\n");
+  const result = rewrite(lf, file);
   outcomes.push(...result.outcomes);
-  if (result.text !== source) {
+  if (result.error !== undefined) {
+    notParsed[file] = result.error;
+  }
+  if (result.text !== lf) {
     written.set(file, {
       directives: result.directives,
+      eol,
       lines: result.text.split("\n"),
       source,
     });
@@ -64,8 +72,8 @@ for (const file of files) {
 }
 
 const writeAll = (): void => {
-  for (const [file, { lines }] of written) {
-    writeFileSync(file, lines.join("\n"));
+  for (const [file, { eol, lines }] of written) {
+    writeFileSync(file, lines.join(eol));
   }
 };
 
@@ -143,10 +151,7 @@ if (values.check !== true) {
         (a, b) => b.line - a.line
       )) {
         if (directive.rules.length === 0) {
-          if (
-            directive.prefix.trim() === "" ||
-            directive.prefix.trim() === "{"
-          ) {
+          if (directive.prefix.trim() === "") {
             entry.lines.splice(directive.line - 1, 1);
           } else {
             entry.lines[directive.line - 1] = directive.prefix.trimEnd();
@@ -180,6 +185,7 @@ const summary = {
   files: written.size,
   keptOxlintRules: kept,
   notConverted: unknown,
+  notParsed,
   prunedAsUnused: pruned,
   unhandled: byResult.unhandled ?? 0,
   unknown: byResult.unknown ?? 0,
@@ -188,9 +194,12 @@ if (values.json === true) {
   console.log(JSON.stringify(summary, null, 2));
 } else {
   console.log(
-    `${values.check === true ? "Would rewrite" : "Rewrote"} ${summary.files} files: ${summary.biomeRules} biome-ignore rules, ${summary.converted} converted, ${summary.dropped} with no Oxlint equivalent dropped, ${summary.prunedAsUnused} pruned as unused, ${summary.unknown + summary.unhandled} left for review.`
+    `${values.check === true ? "Would rewrite" : "Rewrote"} ${summary.files} files: ${summary.biomeRules} biome-ignore rules, ${summary.converted} converted, ${summary.dropped} with no Oxlint equivalent dropped, ${summary.prunedAsUnused} pruned as unused, ${summary.unknown + summary.unhandled} left for review, ${Object.keys(notParsed).length} files not parsed.`
   );
   for (const [rule, count] of Object.entries(unknown)) {
     console.log(`  not converted: ${rule} (${count})`);
+  }
+  for (const [file, error] of Object.entries(notParsed)) {
+    console.log(`  not parsed: ${file}: ${error}`);
   }
 }

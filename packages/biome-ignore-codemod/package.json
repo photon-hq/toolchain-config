@@ -4,6 +4,9 @@
   "description": "Rewrites biome-ignore comments to oxlint-disable comments. Not published: run it from a checkout of this repository.",
   "license": "UNLICENSED",
   "type": "module",
+  "dependencies": {
+    "oxc-parser": "0.159.0"
+  },
   "devDependencies": {
     "@photon-hq/oxlint-config": "workspace:*"
   }
