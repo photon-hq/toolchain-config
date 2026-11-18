@@ -93,4 +93,14 @@ describe("biome-ignore codemod", () => {
     });
     expect(readFileSync(path.join(dir, "a.ts"), "utf-8")).toBe(converted);
   });
+
+  it("lists a file it can't parse as not parsed and leaves it alone", () => {
+    const broken = `${suppressed}const x = ;\n`;
+    const dir = repo({ "a.ts": suppressed, "b.ts": broken });
+    expect(JSON.parse(run(dir, ["--no-prune", "--json"]))).toMatchObject({
+      files: 1,
+      notParsed: { "b.ts": "Unexpected token (line 3)" },
+    });
+    expect(readFileSync(path.join(dir, "b.ts"), "utf-8")).toBe(broken);
+  });
 });

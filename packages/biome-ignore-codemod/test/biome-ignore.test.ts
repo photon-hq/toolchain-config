@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { rewrite } from "../src/biome-ignore.ts";
 
-const text = (source: string): string => rewrite(source).text;
+const text = (source: string): string => rewrite(source, "a.tsx").text;
 
 describe(rewrite, () => {
   it("maps a rule and keeps the reason", () => {
@@ -24,7 +24,8 @@ describe(rewrite, () => {
 
   it("drops a suppression Oxlint has no rule for", () => {
     const result = rewrite(
-      "// biome-ignore lint/performance/useTopLevelRegex: hot path\nconst r = /a/;"
+      "// biome-ignore lint/performance/useTopLevelRegex: hot path\nconst r = /a/;",
+      "a.tsx"
     );
     expect(result.text).toBe("const r = /a/;");
     expect(result.outcomes).toStrictEqual([
@@ -83,17 +84,17 @@ describe(rewrite, () => {
     );
     expect(
       text(
-        "  ? // biome-ignore lint/suspicious/noConfusingVoidType: void handler\n    void"
+        "type H = R extends true\n  ? // biome-ignore lint/suspicious/noConfusingVoidType: void handler\n    void\n  : never;"
       )
     ).toBe(
-      "  ? // oxlint-disable-next-line typescript/no-invalid-void-type -- void handler\n    void"
+      "type H = R extends true\n  ? // oxlint-disable-next-line typescript/no-invalid-void-type -- void handler\n    void\n  : never;"
     );
   });
 
   it("keeps a suppression for a rule the map lacks", () => {
     const source =
       "// biome-ignore lint/nursery/noMadeUpRule: reason\nconst x = 1;";
-    const result = rewrite(source);
+    const result = rewrite(source, "a.tsx");
     expect(result.text).toBe(source);
     expect(result.outcomes).toStrictEqual([
       { biomeRule: "lint/nursery/noMadeUpRule", result: "unknown" },
@@ -116,7 +117,8 @@ describe(rewrite, () => {
         "// biome-ignore lint/suspicious/noDebugger: intentional",
         "// biome-ignore format: preserve layout",
         "debugger;",
-      ].join("\n")
+      ].join("\n"),
+      "a.tsx"
     );
     expect(result.text).toBe(
       [
@@ -134,7 +136,7 @@ describe(rewrite, () => {
   it("leaves suppression text inside a string alone", () => {
     const source =
       'const example = "// biome-ignore lint/suspicious/noDebugger: example";';
-    expect(rewrite(source)).toStrictEqual({
+    expect(rewrite(source, "a.tsx")).toStrictEqual({
       directives: [],
       outcomes: [],
       text: source,
@@ -167,7 +169,7 @@ describe(rewrite, () => {
       "explanation",
       "*/ debugger;",
     ].join("\n");
-    const result = rewrite(source);
+    const result = rewrite(source, "a.tsx");
     expect(result.text).toBe(source);
     expect(result.outcomes.map((o) => o.result)).toStrictEqual(["unhandled"]);
   });
@@ -178,7 +180,7 @@ describe(rewrite, () => {
       "// oxlint-disable-next-line no-console",
       "console.log(value as any);",
     ].join("\n");
-    const result = rewrite(source);
+    const result = rewrite(source, "a.tsx");
     expect(result.text).toBe(source);
     expect(result.outcomes.map((o) => o.result)).toStrictEqual(["unhandled"]);
   });
@@ -188,15 +190,16 @@ describe(rewrite, () => {
       [
         "// biome-ignore lint/suspicious/noDebugger: intentional",
         "// biome-ignore-start lint/suspicious/noBitwiseOperators: flags",
-        "debugger, a | b;",
+        "debugger; a | b;",
         "// biome-ignore-end lint/suspicious/noBitwiseOperators: flags",
-      ].join("\n")
+      ].join("\n"),
+      "a.tsx"
     );
     expect(result.text).toBe(
       [
         "// oxlint-disable no-bitwise -- flags",
         "// oxlint-disable-next-line no-debugger -- intentional",
-        "debugger, a | b;",
+        "debugger; a | b;",
         "// oxlint-enable no-bitwise",
       ].join("\n")
     );
@@ -228,9 +231,39 @@ describe(rewrite, () => {
     );
   });
 
+  it("leaves suppression text in string, template and regex literals alone", () => {
+    const source = [
+      "const a = '// biome-ignore lint/suspicious/noDebugger: in a string';",
+      "const b = `",
+      "// biome-ignore lint/suspicious/noDebugger: in a template",
+      "`;",
+      "const c = /[// biome-ignore lint/suspicious/noDebugger: x]/u;",
+      "debugger;",
+    ].join("\n");
+    expect(rewrite(source, "a.ts")).toStrictEqual({
+      directives: [],
+      outcomes: [],
+      text: source,
+    });
+  });
+
+  it("leaves a file it can't parse unchanged and says why", () => {
+    const source =
+      "// biome-ignore lint/suspicious/noDebugger: intentional\ndebugger;\nconst x = ;\n";
+    expect(rewrite(source, "a.ts")).toStrictEqual({
+      directives: [],
+      error: "Unexpected token (line 3)",
+      outcomes: [],
+      text: source,
+    });
+    expect(rewrite(source, "a.vue").error).toBe(
+      "oxc-parser has no parser for .vue files"
+    );
+  });
+
   it("leaves formatter and group suppressions for review", () => {
     const source = "// biome-ignore format: aligned table\nconst t = [1,2];";
-    const result = rewrite(source);
+    const result = rewrite(source, "a.tsx");
     expect(result.text).toBe(source);
     expect(result.outcomes[0]?.result).toBe("unhandled");
   });
