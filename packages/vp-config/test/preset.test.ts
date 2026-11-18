@@ -82,6 +82,69 @@ describe(photon, () => {
     expect(lint({ "long.test.ts": long })).not.toContain("eslint(max-lines)");
   });
 
+  it("enforces only the selected Landmines rules, including outside test files", () => {
+    const diagnostics = report({
+      "package.json": '{"type":"module","exports":{"./*":"./src/*.ts"}}',
+      "src/subject/value.ts":
+        "// A comment.\nexport const value = (): number => 1;\n",
+      "test/detached.test.ts":
+        'import { value } from "../src/subject/value.js";\nvalue();\n',
+      "test/suite.spec.ts": [
+        'import { setupServer } from "msw/node";',
+        'import { expect, it, vi } from "vitest";',
+        "const server = setupServer();",
+        "server.listen();",
+        'const spy = vi.fn(() => "replacement");',
+        'it("waits", async () => {',
+        "  await new Promise(resolve => setTimeout(resolve, 20));",
+        "  await expect.poll(() => spy.mock.calls).toHaveLength(1);",
+        "});",
+      ].join("\n"),
+      "vitest.config.ts": "export default { test: { retry: 2 } };\n",
+    }).filter(({ code }) => code.startsWith("landmines-"));
+
+    expect(new Set(diagnostics.map(({ code }) => code))).toStrictEqual(
+      new Set([
+        "landmines-structure(colocated-tests)",
+        "landmines-structure(package-exports)",
+        "landmines-structure(test-file-names)",
+        "landmines-testing(no-fixed-sleep)",
+        "landmines-testing(no-flake-masking)",
+        "landmines-testing(no-test-doubles)",
+        "landmines-testing(no-unsignaled-poll)",
+        "landmines-testing(strict-msw)",
+      ])
+    );
+    expect(diagnostics).toContainEqual(
+      expect.objectContaining({
+        code: "landmines-structure(package-exports)",
+        filename: "src/subject/value.ts",
+      })
+    );
+  });
+
+  it("only flags object spreads with an empty ternary arm", () => {
+    const files = {
+      "left.ts": "export const x = { ...(ok ? {} : props) };",
+      "right.ts": "export const x = { ...((ok ? props : ({}))) };",
+      "allowed.ts": [
+        "export const x = { ...props, ...(ok ? first : second) };",
+        "export const list = items.filter(Boolean).map(String);",
+        "export const arg = ok ? {} : props;",
+      ].join("\n"),
+    };
+
+    expect(
+      report(files)
+        .filter(({ code }) => code.startsWith("anti-slop"))
+        .map(({ filename, code }) => `${filename}: ${code}`)
+        .toSorted()
+    ).toStrictEqual([
+      "left.ts: anti-slop(no-conditional-empty-object-spread)",
+      "right.ts: anti-slop(no-conditional-empty-object-spread)",
+    ]);
+  });
+
   it("keeps one class per file in a lib package under a service root", () => {
     const options: PhotonOptions = {
       packages: { "packages/schema": "lib" },
