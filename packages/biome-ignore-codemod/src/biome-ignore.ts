@@ -1,5 +1,5 @@
 import path from "node:path";
-import { parseSync } from "oxc-parser";
+import { parseSync, Visitor } from "oxc-parser";
 import type { Comment } from "oxc-parser";
 import { biomeToOxlint } from "./biome-rules.ts";
 
@@ -8,7 +8,7 @@ export interface Directive {
   line: number;
   /** Text before the comment: indentation, or code for a trailing comment. */
   prefix: string;
-  opener: "//" | "/*";
+  opener: "//" | "/*" | "{/*";
   closer: string;
   kind: "disable" | "disable-next-line" | "enable";
   rules: string[];
@@ -41,7 +41,6 @@ interface Parsed extends Edit {
   all: boolean;
   /** Where code after the comment can start: past the `}` of a JSX comment. */
   end: number;
-  ownLine: boolean;
   outcomes: Outcome[];
   unhandled: boolean;
 }
@@ -70,26 +69,30 @@ const mapRule = (token: string): { rules: string[]; outcome: Outcome } => {
 const mapTokens = (
   tokens: string,
   unclosed: boolean
-): { keep: boolean; outcomes: Outcome[]; rules: string[] } => {
+): { unhandled: boolean; outcomes: Outcome[]; rules: string[] } => {
   const mapped = tokens.split(/\s+/).map(mapRule);
-  const keep =
+  const unhandled =
     unclosed ||
     mapped.some(
       (m) => m.outcome.result === "unknown" || m.outcome.result === "unhandled"
     );
   return {
-    keep,
     outcomes: mapped.map((m) =>
-      keep && m.outcome.result !== "unknown"
+      unhandled && m.outcome.result !== "unknown"
         ? { ...m.outcome, result: "unhandled" as const }
         : m.outcome
     ),
     rules: [...new Set(mapped.flatMap((m) => m.rules))],
+    unhandled,
   };
 };
 
-/** Reads a biome-ignore suppression from a comment token. */
-const read = (c: Comment, source: string): Parsed | undefined => {
+/** Reads a biome-ignore suppression from a comment token. `jsx` holds the spans of JSX braces with no expression in them. */
+const read = (
+  c: Comment,
+  source: string,
+  jsx: [number, number][]
+): Parsed | undefined => {
   const match = BIOME.exec(c.value);
   const rest = match?.groups?.rest ?? "";
   const colon = rest.indexOf(":");
@@ -97,24 +100,33 @@ const read = (c: Comment, source: string): Parsed | undefined => {
   if (match === null || colon === -1 || tokens === "") {
     return undefined;
   }
-  const before = source.slice(source.lastIndexOf("\n", c.start) + 1, c.start);
-  const eol = source.indexOf("\n", c.end);
-  const after = source.slice(c.end, eol === -1 ? source.length : eol).trim();
-  const closed = !c.value.includes("\n") && (after === "" || after === "}");
+  // A JSX comment, `{/* … */}`: the braces belong to the comment when they hold nothing else.
+  const box =
+    c.type === "Block"
+      ? jsx.find(
+          ([s, e]) =>
+            s < c.start &&
+            c.end < e &&
+            source.slice(s + 1, e - 1).trim() === source.slice(c.start, c.end)
+        )
+      : undefined;
+  const [from, to] = box ?? [c.start, c.end];
+  const [open, close] =
+    box === undefined ? (["/*", " */"] as const) : (["{/*", " */}"] as const);
+  const before = source.slice(source.lastIndexOf("\n", from) + 1, from);
+  const eol = source.indexOf("\n", to);
+  const after = source.slice(to, eol === -1 ? source.length : eol).trim();
+  const closed = !c.value.includes("\n") && after === "";
   const kind = match.groups?.kind ?? "";
-  const { keep, outcomes, rules } = mapTokens(tokens, !closed);
   return {
+    ...mapTokens(tokens, !closed),
     all: kind === "-all",
-    closer: c.type === "Block" ? ` */${after}` : "",
-    end: c.end + (after === "}" ? source.indexOf("}", c.end) - c.end + 1 : 0),
+    closer: c.type === "Block" ? close : "",
+    end: to,
     kind: kinds[kind] ?? "disable-next-line",
-    opener: c.type === "Block" ? "/*" : "//",
-    outcomes,
-    ownLine: before.trim() === "" || before.trim() === "{",
+    opener: c.type === "Block" ? open : "//",
     prefix: before,
     reason: rest.slice(colon + 1).trim(),
-    rules,
-    unhandled: keep,
   };
 };
 
@@ -175,22 +187,30 @@ export const rewrite = (
       `oxc-parser has no parser for ${path.extname(filename)} files`
     );
   }
-  const { comments, errors } = parseSync(filename, source);
+  const { comments, errors, program } = parseSync(filename, source);
   const [error] = errors;
   if (error !== undefined) {
-    const at = error.labels[0]?.start ?? 0;
-    return unchanged(`${error.message} (line ${lineOf(at) + 1})`);
+    const line = lineOf(error.labels[0]?.start ?? 0) + 1;
+    return unchanged(`${error.message} (line ${line})`);
   }
-  const commentAt = new Map(comments.map((c) => [c.start, c]));
-  // The first code token after a position. Skipping only whitespace and comment tokens means literal text never counts.
+  const jsx: [number, number][] = [];
+  new Visitor({
+    JSXExpressionContainer: (node) => {
+      if (node.expression.type === "JSXEmptyExpression") {
+        jsx.push([node.start, node.end]);
+      }
+    },
+  }).visit(program);
+  // Spans that hold no code: comment tokens, and JSX braces with only comments in them.
+  const spans = new Map<number, number>([
+    ...comments.map((c): [number, number] => [c.start, c.end]),
+    ...jsx,
+  ]);
+  // The first code token after a position. Skipping only whitespace and those spans means literal text never counts.
   const codeAfter = (from: number): number => {
     let at = from;
-    while (at < source.length) {
-      const comment = commentAt.get(at);
-      if (comment === undefined && !/\s/u.test(source.charAt(at))) {
-        break;
-      }
-      at = comment?.end ?? at + 1;
+    while (spans.has(at) || /\s/u.test(source.charAt(at))) {
+      at = spans.get(at) ?? at + 1;
     }
     return at;
   };
@@ -201,44 +221,44 @@ export const rewrite = (
   // Rules a biome-ignore-all turns off for the whole file, so a range end must not turn them back on.
   const fileWide = new Set<string>();
   for (const comment of comments) {
-    const d = read(comment, source);
-    if (d === undefined || d.unhandled) {
-      outcomes.push(...(d?.outcomes ?? []));
+    const d = read(comment, source, jsx);
+    if (d === undefined) {
       continue;
     }
-    const { closer, kind, opener, prefix, reason } = d;
-    if (kind !== "disable-next-line" || !d.ownLine) {
-      outcomes.push(...d.outcomes);
-      const rules = d.rules.filter(
-        (r) => kind !== "enable" || !fileWide.has(r)
-      );
-      for (const r of d.all ? d.rules : []) {
-        fileWide.add(r);
-      }
-      const empty = d.ownLine ? null : prefix.trimEnd();
-      replaced.set(
-        lineOf(comment.start),
-        rules.length > 0
-          ? { closer, kind, opener, prefix, reason, rules }
-          : empty
-      );
-      continue;
-    }
+    const ownLine = d.prefix.trim() === "";
+    const nextLine = d.kind === "disable-next-line" && ownLine;
     const code = codeAfter(d.end);
     const line = code < source.length ? lineOf(code) : lines.length;
     const lineStart = lineStarts[line] ?? source.length;
     // Placement isn't safe when a next-line directive is in the way, or a comment ends on the code line.
-    const blocked = comments.some(
-      (c) =>
-        (c.start >= d.end && c.start < code && NEXT_LINE.test(c.value)) ||
-        (c.start < lineStart && c.end > lineStart)
-    );
+    const blocked =
+      nextLine &&
+      (comments.some(
+        (c) => c.start >= d.end && c.start < code && NEXT_LINE.test(c.value)
+      ) ||
+        [...spans].some(([s, e]) => s < lineStart && e > lineStart));
     outcomes.push(
       ...d.outcomes.map((o) =>
-        blocked ? { ...o, result: "unhandled" as const } : o
+        blocked && o.result !== "unknown"
+          ? { ...o, result: "unhandled" as const }
+          : o
       )
     );
-    if (blocked) {
+    if (d.unhandled || blocked) {
+      continue;
+    }
+    if (!nextLine) {
+      const rules = d.rules.filter(
+        (r) => d.kind !== "enable" || !fileWide.has(r)
+      );
+      for (const r of d.all ? d.rules : []) {
+        fileWide.add(r);
+      }
+      const empty = ownLine ? null : d.prefix.trimEnd();
+      replaced.set(
+        lineOf(comment.start),
+        rules.length > 0 ? { ...d, rules } : empty
+      );
       continue;
     }
     replaced.set(lineOf(comment.start), null);
@@ -246,10 +266,12 @@ export const rewrite = (
     above.set(
       line,
       merged === undefined
-        ? { closer, kind, opener, prefix, reason, rules: d.rules }
+        ? d
         : {
             ...merged,
-            reason: [merged.reason, reason].filter((r) => r !== "").join("; "),
+            reason: [merged.reason, d.reason]
+              .filter((r) => r !== "")
+              .join("; "),
             rules: [...new Set([...merged.rules, ...d.rules])],
           }
     );

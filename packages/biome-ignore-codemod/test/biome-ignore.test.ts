@@ -77,10 +77,10 @@ describe(rewrite, () => {
   it("converts JSX and trailing comments in place", () => {
     expect(
       text(
-        "{/* biome-ignore lint/security/noDangerouslySetInnerHtml: inline theme */}\n<script />"
+        "const head = (\n  <head>\n    {/* biome-ignore lint/security/noDangerouslySetInnerHtml: inline theme */}\n    <script />\n  </head>\n);"
       )
     ).toBe(
-      "{/* oxlint-disable-next-line react/no-danger -- inline theme */}\n<script />"
+      "const head = (\n  <head>\n    {/* oxlint-disable-next-line react/no-danger -- inline theme */}\n    <script />\n  </head>\n);"
     );
     expect(
       text(
@@ -259,6 +259,29 @@ describe(rewrite, () => {
     expect(rewrite(source, "a.vue").error).toBe(
       "oxc-parser has no parser for .vue files"
     );
+  });
+
+  it("drops a trailing JSX comment with its braces", () => {
+    expect(
+      text(
+        "const view = <div>{/* biome-ignore lint/performance/useTopLevelRegex: legacy */}\n  <span />\n</div>;"
+      )
+    ).toBe("const view = <div>\n  <span />\n</div>;");
+  });
+
+  it("leaves a JSX suppression for review when a JSX next-line directive is in the way", () => {
+    const source = [
+      "const view = (",
+      "  <div>",
+      "    {/* biome-ignore lint/suspicious/noExplicitAny: SDK type */}",
+      "    {/* oxlint-disable-next-line no-console */}",
+      "    <Component value={value as any} />",
+      "  </div>",
+      ");",
+    ].join("\n");
+    const result = rewrite(source, "a.tsx");
+    expect(result.text).toBe(source);
+    expect(result.outcomes.map((o) => o.result)).toStrictEqual(["unhandled"]);
   });
 
   it("leaves formatter and group suppressions for review", () => {

@@ -147,10 +147,7 @@ if (values.check !== true) {
         (a, b) => b.line - a.line
       )) {
         if (directive.rules.length === 0) {
-          if (
-            directive.prefix.trim() === "" ||
-            directive.prefix.trim() === "{"
-          ) {
+          if (directive.prefix.trim() === "") {
             entry.lines.splice(directive.line - 1, 1);
           } else {
             entry.lines[directive.line - 1] = directive.prefix.trimEnd();
