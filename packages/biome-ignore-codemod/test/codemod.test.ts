@@ -8,23 +8,30 @@ import { describe, expect, it } from "vitest";
 const oxlint = fileURLToPath(
   new URL("../../../node_modules/.bin/oxlint", import.meta.url)
 );
+
 const codemod = fileURLToPath(new URL("../src/codemod.ts", import.meta.url));
+
 const preset = fileURLToPath(
   new URL("../../vp-config/src/lint.ts", import.meta.url)
 );
+
 const suppressed =
   "// biome-ignore lint/suspicious/noDebugger: intentional\ndebugger;\n";
+
 const converted =
   "// oxlint-disable-next-line no-debugger -- intentional\ndebugger;\n";
 
 /** A git repository whose files are all tracked. */
 const repo = (files: Record<string, string>): string => {
   const dir = mkdtempSync(path.join(tmpdir(), "photon-codemod-"));
+
   for (const [file, text] of Object.entries(files)) {
     writeFileSync(path.join(dir, file), text);
   }
+
   execFileSync("git", ["init", "-q"], { cwd: dir });
   execFileSync("git", ["add", "-A"], { cwd: dir });
+
   return dir;
 };
 
@@ -51,9 +58,11 @@ describe("biome-ignore codemod", () => {
       ].join("\n"),
       "oxlint.config.ts": `import { photon } from ${JSON.stringify(preset)};\nexport default photon({ type: "service", typeAware: false });\n`,
     });
+
     const summary: unknown = JSON.parse(
       run(dir, ["--json", "--oxlint", oxlint])
     );
+
     expect(readFileSync(path.join(dir, "a.ts"), "utf-8")).toBe(
       [
         "export const run = async (xs: number[]) => {",

@@ -32,10 +32,12 @@ const resolvePlugin = (
 
 const regexpPlugin = resolvePlugin("regexp", "eslint-plugin-regexp");
 const nodePlugin = resolvePlugin("n", "eslint-plugin-n");
+
 const commentsPlugin = resolvePlugin(
   "eslint-comments",
   "@eslint-community/eslint-plugin-eslint-comments"
 );
+
 const antfuPlugin = resolvePlugin("antfu", "eslint-plugin-antfu");
 
 const sourceExtensions = "{ts,tsx,mts,cts,js,jsx,mjs,cjs}";
@@ -103,8 +105,10 @@ const typeConfigs = (
   root?: ProjectType
 ): FlatConfigItem[] => {
   const scope = dir === undefined ? {} : { basePath: dir };
+
   const name =
     dir === undefined ? `photon/type/${type}` : `photon/type/${type}@${dir}`;
+
   const configs: FlatConfigItem[] = [
     {
       ...scope,
@@ -125,6 +129,7 @@ const typeConfigs = (
       },
     },
   ];
+
   if (type === "service") {
     configs.push({
       ...scope,
@@ -133,6 +138,7 @@ const typeConfigs = (
       rules: { "unicorn/no-process-exit": "off" },
     });
   }
+
   return configs;
 };
 
@@ -287,6 +293,7 @@ export const photonConfigs = (options: PhotonOptions): FlatConfigItem[] => [
       ...(options.ignorePatterns ?? []).map((pattern) => {
         const negated = pattern.startsWith("!");
         const glob = negated ? pattern.slice(1) : pattern;
+
         return `${negated ? "!" : ""}${glob.includes("/") ? glob : `**/${glob}`}`;
       }),
     ],

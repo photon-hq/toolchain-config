@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -12,6 +12,7 @@ import type { PhotonOptions } from "../src/lint.ts";
 const oxlint = fileURLToPath(
   new URL("../../../node_modules/.bin/oxlint", import.meta.url)
 );
+
 const preset = fileURLToPath(new URL("../src/lint.ts", import.meta.url));
 
 interface Diagnostic {
@@ -30,20 +31,23 @@ const report = (
     path.join(dir, "oxlint.config.ts"),
     `import { photon } from ${JSON.stringify(preset)};\nexport default photon(${JSON.stringify({ type: "service", ...options, typeAware: false })}${extra})${steps};\n`
   );
+
   for (const [name, source] of Object.entries(files)) {
     mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
     writeFileSync(path.join(dir, name), source);
   }
-  let stdout: string;
-  try {
-    stdout = execFileSync(oxlint, ["--format=json", ...Object.keys(files)], {
-      cwd: dir,
-      encoding: "utf-8",
-    });
-  } catch (error) {
-    ({ stdout } = error as { stdout: string });
+
+  const run = spawnSync(oxlint, ["--format=json", ...Object.keys(files)], {
+    cwd: dir,
+    encoding: "utf-8",
+  });
+
+  if (run.status !== 0 && run.status !== 1) {
+    throw run.error ?? new Error(run.stderr);
   }
-  return (JSON.parse(stdout) as { diagnostics: Diagnostic[] }).diagnostics;
+
+  // SAFETY: the pinned Oxlint CLI writes this report for clean files and rule violations.
+  return (JSON.parse(run.stdout) as { diagnostics: Diagnostic[] }).diagnostics;
 };
 
 const lint = (...args: Parameters<typeof report>): string[] =>
@@ -61,6 +65,7 @@ describe(photon, () => {
         "",
       ].join("\n"),
     });
+
     expect(codes).toStrictEqual(
       expect.arrayContaining([
         "eslint-comments(no-unused-enable)",
@@ -82,6 +87,7 @@ describe(photon, () => {
       packages: { "packages/schema": "lib" },
       type: "service",
     };
+
     const twoClasses = "export class A {}\nexport class B {}\n";
     expect(lint({ "a.ts": twoClasses }, options)).not.toContain(
       "eslint(max-classes-per-file)"
@@ -102,14 +108,17 @@ describe(photon, () => {
         "",
       ].join("\n"),
     };
+
     const offs = [
       "vitest(prefer-strict-equal)",
       "vitest(require-top-level-describe)",
     ];
+
     expect(lint(test, {}, '.remove("photon/role/vitest")')).toStrictEqual(
       expect.arrayContaining(offs)
     );
     const codes = lint(test);
+
     for (const code of offs) {
       expect(codes).not.toContain(code);
     }
@@ -120,6 +129,7 @@ describe(photon, () => {
       packages: { "packages/schema": "lib" },
       type: "service",
     }).map((config) => config.name);
+
     expect(names).toContain("photon/type/lib@packages/schema");
     expect(new Set(names).size).toBe(names.length);
     const long = `${Array.from({ length: 501 }, (_, i) => `export const v${i} = ${i};`).join("\n")}\n`;
@@ -137,6 +147,7 @@ describe(photon, () => {
         .filter((d) => d.code === "unicorn(no-process-exit)")
         .map((d) => d.filename)
         .toSorted();
+
     expect(
       exits(["src/index.ts", "src/util.ts", "scripts/a.ts", "bin/b.ts"], {
         type: "service",
@@ -156,6 +167,7 @@ describe(photon, () => {
   it("keeps React rules out of a non-web package under a web root", () => {
     const hook =
       "declare function useThing(): void;\nexport function run() {\n  useThing();\n}\n";
+
     expect(
       report(
         { "a.ts": hook, "packages/api/a.ts": hook },
@@ -169,6 +181,7 @@ describe(photon, () => {
   it("lets a nested package's type win over its outer package", () => {
     const hook =
       "declare function useThing(): void;\nexport function run() {\n  useThing();\n}\n";
+
     expect(
       report(
         {
@@ -214,9 +227,11 @@ describe(photon, () => {
     ).toStrictEqual(
       new Set(["env", "ignorePatterns", "overrides", "plugins", "rules"])
     );
+
     const overrideKeys = presets.flatMap((config) =>
       (config.overrides ?? []).flatMap((override) => Object.keys(override))
     );
+
     expect(new Set(overrideKeys)).toStrictEqual(
       new Set(["files", "plugins", "rules"])
     );
@@ -227,8 +242,10 @@ describe(photon, () => {
       "a.ts": "debugger;\n",
       "packages/a/vendor/x.ts": "debugger;\n",
     };
+
     const debuggers = (options: Partial<PhotonOptions>) =>
       lint(files, options).filter((code) => code === "eslint(no-debugger)");
+
     expect(debuggers({})).toHaveLength(2);
     expect(debuggers({ ignorePatterns: ["vendor"] })).toHaveLength(1);
     expect(debuggers({ ignorePatterns: ["*.ts", "!x.ts"] })).toHaveLength(1);
