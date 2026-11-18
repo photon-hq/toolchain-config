@@ -1,0 +1,28 @@
+name: Stage vp-config
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: Check both tarballs without publishing
+        type: boolean
+        default: true
+
+jobs:
+  stage:
+    if: github.ref == 'refs/heads/main'
+    uses: photon-hq/buildspace/.github/workflows/package-stage.yml@c1fb06e4ae457a8e053642a914bd37b8f5ce9e1b
+    permissions:
+      contents: write
+      pull-requests: read
+      actions: read
+      packages: write
+      attestations: write
+      id-token: write
+    with:
+      package: "@photon-hq/vp-config"
+      registry: https://npm.pkg.github.com
+      environment: staging
+      dry-run: ${{ inputs.dry-run }}
+      verify: pnpm check
+      pack: bash scripts/pack-vp-config.sh
