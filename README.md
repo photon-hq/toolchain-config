@@ -54,12 +54,21 @@ For `{ type: "service", packages: { "packages/schema": "lib" } }`, the lint obje
 ```
 photon/ignores, photon/options, ultracite/core, ultracite/core/1, ultracite/core/2,
 ultracite/vitest/1, photon/base, photon/regexp, photon/node, photon/comments,
-photon/imports, photon/max-lines, photon/type/service, photon/type/service/entrypoints,
+photon/imports, photon/anti-slop, photon/landmines, photon/max-lines, photon/type/service, photon/type/service/entrypoints,
 photon/type/lib@packages/schema, photon/role/tests, photon/role/vitest,
 photon/role/scripts, photon/role/config, photon/role/generated
 ```
 
 shortcut: `oxlint-flat-config` 0.4.0 and `@oxlint-flat-config/composer` 0.3.1 have one maintainer. Both are MIT and pinned exactly, so nothing changes here until we bump them. If the project goes stale, vendor them into this package: the composer is about 270 lines and the flat config builder about 780.
+
+`photon/landmines` enables eight [Landmines](https://github.com/interfere-inc/landmines#rules) rules as errors for every project type:
+
+- `landmines-testing`: `no-fixed-sleep`, `no-flake-masking`, `no-test-doubles`, `no-unsignaled-poll`, and `strict-msw`.
+- `landmines-structure`: `colocated-tests`, `package-exports`, and `test-file-names`.
+
+The rules decide which files to check; they are not limited to test files. For example, retry settings in Vitest config and unrestricted source exports in a package manifest can both produce diagnostics. The preset does not load the Landmines style or types plugins.
+
+`photon/anti-slop` enables the [15 generic rules listed in the preset](packages/vp-config/src/lint.ts). The plugin omits `no-array-filter-map`, `no-module-mocking`, `no-shape-in-symbol-names`, and all Effect rules. For example, both `{ ...(ok ? { value } : {}) }` and `{ ...(ok ? {} : { value }) }` are errors. There is no autofix: setting `value` to `undefined` still creates an own property.
 
 ## Options
 
@@ -101,3 +110,5 @@ It rewrites only files git tracks, and it skips tracked files that are deleted f
 ## Develop
 
 `pnpm install`, then `pnpm check` builds, lints, formats, type-checks and tests.
+
+The private anti-slop bundle is built from [dmmulroy/anti-slop at `13909c9`](https://github.com/dmmulroy/anti-slop/tree/13909c9e07590f5a85d93c62712259fe14a883f7); it includes the upstream readable-spacing adaptation of ESLint Stylistic's padding rule. To reproduce it, run `bash scripts/vendor-anti-slop.sh /path/to/anti-slop` with that commit available locally. The script uses the repository's locked bundler and copies both MIT notices. Consumers need neither the installer nor the upstream checkout.

@@ -9,7 +9,8 @@
     "directory": "packages/vp-config"
   },
   "files": [
-    "dist"
+    "dist",
+    "plugins"
   ],
   "type": "module",
   "exports": {
@@ -27,7 +28,9 @@
   },
   "dependencies": {
     "@eslint-community/eslint-plugin-eslint-comments": "4.8.1",
+    "@interfere/landmines": "0.1.0",
     "@oxlint-flat-config/composer": "0.3.1",
+    "@oxlint/plugins": "1.94.0",
     "eslint-plugin-antfu": "3.3.1",
     "eslint-plugin-n": "18.5.0",
     "eslint-plugin-regexp": "3.3.3",
