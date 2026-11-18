@@ -1,13 +1,13 @@
 import { composer } from "@oxlint-flat-config/composer/vite-plus";
 import type { Composer } from "@oxlint-flat-config/composer/vite-plus";
-import photonFmt from "@photon-hq/oxfmt-config";
-import { photonConfigs } from "@photon-hq/oxlint-config";
-import type { PhotonOptions } from "@photon-hq/oxlint-config";
 import type { UserConfig } from "oxlint-flat-config/vite-plus";
 import { mergeConfig } from "vite-plus";
 import type { UserConfig as ViteUserConfig } from "vite-plus";
+import photonFmt from "./fmt.ts";
+import { photonConfigs } from "./lint.ts";
+import type { PhotonOptions } from "./lint.ts";
 
-export type { PhotonOptions, ProjectType } from "@photon-hq/oxlint-config";
+export type { PhotonOptions, ProjectType } from "./lint.ts";
 
 /**
  * Photon's whole Vite+ config: `export default photon({ type: "lib" })` in vite.config.ts.

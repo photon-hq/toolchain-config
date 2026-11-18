@@ -1,25 +1,16 @@
-# toolchain-configs
+# toolchain-config
 
-Photon's shared lint and format configs. They replace Biome with Oxlint and Oxfmt.
-
-| Package | What it gives you |
-| --- | --- |
-| `@photon-hq/oxlint-config` | `photon(options)`: Ultracite 8.2.1's Oxlint preset (core and vitest), pinned, with Photon's project types, file roles and extra plugins, as named flat config objects. |
-| `@photon-hq/oxfmt-config` | Ultracite's Oxfmt preset with Biome-style import sorting. |
-| `@photon-hq/vp-config` | `photon(options)`: the whole Vite+ config, with the same lint objects, the Oxfmt preset, `staged` and `test`. |
-
-The packages install from GitHub Packages, so the consumer needs `@photon-hq:registry=https://npm.pkg.github.com` in its `.npmrc`. They are not published yet.
+`@photon-hq/vp-config` is the only shared config package. It configures Vite+ with Ultracite 8.2.1's Oxlint rules, Photon's project types and file roles, and Ultracite's Oxfmt preset with Biome-style import sorting. The lint and format presets are internal modules, not separate installs or subpath exports.
 
 ## Use
 
-```ts
-// oxlint.config.ts
-import { photon } from "@photon-hq/oxlint-config";
+The package is not published yet. To try it locally, run `pnpm install --frozen-lockfile`, `pnpm build`, then `pnpm --filter @photon-hq/vp-config pack --pack-destination /tmp` in this checkout. In your project:
 
-export default photon({ type: "service" });
+```sh
+pnpm add -D /tmp/photon-hq-vp-config-0.1.0.tgz vite-plus@1.7.0
 ```
 
-On Vite+, `vite.config.ts` gets the whole config, `lint`, `fmt`, `staged` and `test`, from one call:
+One call supplies `lint`, `fmt`, `staged` and `test`:
 
 ```ts
 // vite.config.ts
@@ -28,46 +19,13 @@ import { photon } from "@photon-hq/vp-config";
 export default photon({ type: "lib", packages: { "apps/api": "service" } });
 ```
 
-Oxfmt without Vite+:
-
-```ts
-// oxfmt.config.ts
-import photon from "@photon-hq/oxfmt-config";
-import { defineConfig } from "oxfmt";
-
-export default defineConfig({ ...photon });
-```
+Run `pnpm exec vp lint` and `pnpm exec vp fmt --check` from the project root. No separate lint or format config file is needed.
 
 A React app: `photon({ type: "web" })`. It adds Ultracite's React rules and the browser environment.
 
 ## Change the config
 
-Pass your own [flat config](https://github.com/liangmiQwQ/oxlint-flat-config) objects after the options. They come after Photon's, so they win:
-
-```ts
-// oxlint.config.ts
-import { photon } from "@photon-hq/oxlint-config";
-
-export default photon(
-  { type: "service" },
-  { name: "repo/tools", files: ["tools/**"], rules: { "no-console": "off" } }
-);
-```
-
-To change or drop one of Photon's objects, chain a step by its name. `override` merges `rules` key by key, and `remove` drops the object:
-
-```ts
-// oxlint.config.ts
-import { photon } from "@photon-hq/oxlint-config";
-
-export default photon({ type: "service" })
-  .override("photon/base", { rules: { "no-await-in-loop": "error" } })
-  .remove("photon/max-lines");
-```
-
-`photon()` returns a [composer](https://github.com/liangmiQwQ/oxlint-flat-config/blob/main/docs/composer.md), which also has `replace`, `append`, `prepend`, `insertBefore`, `insertAfter`, `overrideRules` and `removeRules`. The composer is a thenable, and Oxlint and Vite+ both resolve a thenable default export, so the config file needs no `await`.
-
-On Vite+, the second argument is your own Vite+ config:
+Pass your own Vite+ config as the second argument:
 
 ```ts
 // vite.config.ts
@@ -84,12 +42,14 @@ export default photon(
     },
     test: { include: ["src/**/*.test.ts"] },
   }
-).remove("photon/max-lines");
+)
+  .override("photon/base", { rules: { "no-await-in-loop": "error" } })
+  .remove("photon/max-lines");
 ```
 
-Your `lint` objects come after Photon's. Every other field is deep-merged with Vite's `mergeConfig`: your values win, and arrays are concatenated. The chained steps change the `lint` objects.
+Your `lint` objects come after Photon's. Every other field is deep-merged with Vite's `mergeConfig`: your values win, and arrays are concatenated. The [composer](https://github.com/liangmiQwQ/oxlint-flat-config/blob/main/docs/composer.md) operates on the named lint objects: `override` merges rules by key, and `remove` drops an object. Vite+ awaits the composer, so the config file needs no `await`.
 
-`photonConfigs(options)` from `@photon-hq/oxlint-config` returns Photon's objects as an array, so `photonConfigs(options).map((config) => config.name)` lists the names. For `{ type: "service", packages: { "packages/schema": "lib" } }` they are:
+For `{ type: "service", packages: { "packages/schema": "lib" } }`, the lint objects are:
 
 ```
 photon/ignores, photon/options, ultracite/core, ultracite/core/1, ultracite/core/2,
@@ -100,8 +60,6 @@ photon/role/scripts, photon/role/config, photon/role/generated
 ```
 
 shortcut: `oxlint-flat-config` 0.4.0 and `@oxlint-flat-config/composer` 0.3.1 have one maintainer. Both are MIT and pinned exactly, so nothing changes here until we bump them. If the project goes stale, vendor them into this package: the composer is about 270 lines and the flat config builder about 780.
-
-shortcut: Oxlint 1.94 resolves the thenable only because its loader returns the default export from an `async` function. Its docs ask for a plain object. The preset tests export `photon(...)` without `await`, so an Oxlint bump that drops this fails them.
 
 ## Options
 
@@ -116,7 +74,7 @@ Photon uses tsgo, the TypeScript 7 native compiler, wherever we choose the tool:
 
 | Path | Backend |
 | --- | --- |
-| `oxlint` with `@photon-hq/oxlint-config` | `oxlint-tsgolint` 7.0.2007, built on tsgo. It is a required peer, so pnpm and npm install it and link `node_modules/.bin/tsgolint`, which Oxlint runs. |
+| This repository's self-lint (`pnpm lint`) | Standalone Oxlint with `oxlint-tsgolint` 7.0.2007, built on tsgo. |
 | `vp lint` and `vp check` with `@photon-hq/vp-config` | Vite+'s default, which `vp-config` leaves alone. vite-plus 1.7.0 points Oxlint at its bundled `tsrs-lint` (`tsrs` 7.1.0-beta.tsrs2) instead of `oxlint-tsgolint`. |
 | Type check | `tsc --noEmit` from `typescript` 7. Its `tsc` is the tsgo binary; the `tsgo` command name only exists in the older `@typescript/native-preview` builds. |
 
@@ -125,7 +83,7 @@ Photon uses tsgo, the TypeScript 7 native compiler, wherever we choose the tool:
 `packages/biome-ignore-codemod` rewrites `biome-ignore` comments in git-tracked files to `oxlint-disable` comments and keeps the reason. Then it runs Oxlint and drops the directives that suppress nothing, for example for rules this preset turns off. It is a private workspace package and is not published, so run it from a checkout of this repository. Run it in the repository you migrate, through `pnpm exec` so it finds that repository's `oxlint`. Node 22.18 or later runs the TypeScript source directly.
 
 ```sh
-CODEMOD=~/toolchain-configs/packages/biome-ignore-codemod/src/codemod.ts
+CODEMOD=~/toolchain-config/packages/biome-ignore-codemod/src/codemod.ts
 pnpm exec node $CODEMOD --check      # report only
 pnpm exec node $CODEMOD              # rewrite and prune
 pnpm exec node $CODEMOD --oxlint "vp lint"

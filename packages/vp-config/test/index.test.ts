@@ -14,7 +14,11 @@ describe(photon, () => {
         test: { include: ["src/**/*.test.ts"] },
       }
     );
-    expect(config.fmt).toMatchObject({ printWidth: 100, semi: true });
+    expect(config.fmt).toMatchObject({
+      printWidth: 100,
+      semi: true,
+      sortImports: { newlinesBetween: false },
+    });
     expect(config.test).toStrictEqual({
       environment: "node",
       include: ["src/**/*.test.ts"],
