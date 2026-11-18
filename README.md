@@ -122,7 +122,22 @@ Photon uses tsgo, the TypeScript 7 native compiler, wherever we choose the tool:
 
 ## Move off Biome
 
-The codemod that turns `biome-ignore` comments into `oxlint-disable` comments is not in these packages. A follow-up PR adds it as a private workspace package that migrations run from a checkout of this repository.
+`packages/biome-ignore-codemod` rewrites `biome-ignore` comments in git-tracked files to `oxlint-disable` comments and keeps the reason. Then it runs Oxlint and drops the directives that suppress nothing, for example for rules this preset turns off. It is a private workspace package and is not published, so run it from a checkout of this repository. Run it in the repository you migrate, through `pnpm exec` so it finds that repository's `oxlint`. Node 22.18 or later runs the TypeScript source directly.
+
+```sh
+CODEMOD=~/toolchain-configs/packages/biome-ignore-codemod/src/codemod.ts
+pnpm exec node $CODEMOD --check      # report only
+pnpm exec node $CODEMOD              # rewrite and prune
+pnpm exec node $CODEMOD --oxlint "vp lint"
+```
+
+It leaves a suppression as it is, and counts it as "left for review" in its summary, when it can't convert it safely:
+
+- The comment names a Biome rule that the rule map lacks. The summary lists the rule under `not converted`. The whole comment stays, including its known rules, so review it by hand.
+- The suppression is not a lint rule (for example `biome-ignore format:`), or it is a block comment that doesn't close on its line.
+- The new `oxlint-disable-next-line` can't go directly above the code: an existing `oxlint-disable-next-line` or `eslint-disable-next-line` is in the way, or a comment ends on the code line.
+
+It rewrites only files git tracks, and it skips tracked files that are deleted from the working tree. A range end (`biome-ignore-end`) for a rule that a `biome-ignore-all` turns off becomes no directive, so the rule stays off for the whole file. Text inside a string on the same line is not a comment, so it stays unchanged. The codemod does not detect multi-line template literals or regex literals. If Oxlint returns no JSON report, the codemod restores every file it wrote and exits 1, so the same command can run again.
 
 ## Develop
 

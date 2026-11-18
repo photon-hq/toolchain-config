@@ -197,6 +197,12 @@ importers:
         specifier: 5.1.0
         version: 5.1.0(@types/node@24.19.2)(@vitest/browser-preview@5.1.0)(@vitest/ui@5.1.0)(vite@8.3.8(@types/node@24.19.2)(yaml@2.9.1))
 
+  packages/biome-ignore-codemod:
+    devDependencies:
+      '@photon-hq/oxlint-config':
+        specifier: workspace:*
+        version: link:../oxlint-config
+
   packages/oxfmt-config:
     dependencies:
       oxfmt:
