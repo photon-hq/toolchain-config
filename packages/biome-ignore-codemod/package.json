@@ -6,8 +6,5 @@
   "type": "module",
   "dependencies": {
     "oxc-parser": "0.159.0"
-  },
-  "devDependencies": {
-    "@photon-hq/oxlint-config": "workspace:*"
   }
 }

@@ -6,13 +6,13 @@ import { fileURLToPath } from "node:url";
 import ultraciteCore from "ultracite/oxlint/core";
 import ultraciteVitest from "ultracite/oxlint/vitest";
 import { describe, expect, it } from "vitest";
-import { photon, photonConfigs } from "../src/index.ts";
-import type { PhotonOptions } from "../src/index.ts";
+import { photon, photonConfigs } from "../src/lint.ts";
+import type { PhotonOptions } from "../src/lint.ts";
 
 const oxlint = fileURLToPath(
   new URL("../../../node_modules/.bin/oxlint", import.meta.url)
 );
-const preset = fileURLToPath(new URL("../src/index.ts", import.meta.url));
+const preset = fileURLToPath(new URL("../src/lint.ts", import.meta.url));
 
 interface Diagnostic {
   code: string;

@@ -1,5 +1,5 @@
 {
-  "name": "toolchain-configs",
+  "name": "toolchain-config",
   "private": true,
   "type": "module",
   "scripts": {
@@ -12,8 +12,6 @@
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
-    "@photon-hq/oxfmt-config": "workspace:*",
-    "@photon-hq/oxlint-config": "workspace:*",
     "@types/node": "^24.19.2",
     "oxfmt": "0.79.0",
     "oxlint": "1.94.0",

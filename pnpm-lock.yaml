@@ -166,12 +166,6 @@ importers:
 
   .:
     devDependencies:
-      '@photon-hq/oxfmt-config':
-        specifier: workspace:*
-        version: link:packages/oxfmt-config
-      '@photon-hq/oxlint-config':
-        specifier: workspace:*
-        version: link:packages/oxlint-config
       '@types/node':
         specifier: ^24.19.2
         version: 24.19.2
@@ -202,21 +196,8 @@ importers:
       oxc-parser:
         specifier: 0.159.0
         version: 0.159.0
-    devDependencies:
-      '@photon-hq/oxlint-config':
-        specifier: workspace:*
-        version: link:../oxlint-config
 
-  packages/oxfmt-config:
-    dependencies:
-      oxfmt:
-        specifier: 0.79.0
-        version: 0.79.0(vite-plus@1.7.0(@types/node@24.19.2)(@vitest/ui@5.1.0)(oxlint-tsgolint@7.0.2007)(typescript@7.0.2)(yaml@2.9.1))
-      ultracite:
-        specifier: 8.2.1
-        version: 8.2.1(eslint@10.15.0)(oxfmt@0.79.0(vite-plus@1.7.0(@types/node@24.19.2)(@vitest/ui@5.1.0)(oxlint-tsgolint@7.0.2007)(typescript@7.0.2)(yaml@2.9.1)))(oxlint@1.94.0(oxlint-tsgolint@7.0.2007)(vite-plus@1.7.0(@types/node@24.19.2)(@vitest/ui@5.1.0)(oxlint-tsgolint@7.0.2007)(typescript@7.0.2)(yaml@2.9.1)))
-
-  packages/oxlint-config:
+  packages/vp-config:
     dependencies:
       '@eslint-community/eslint-plugin-eslint-comments':
         specifier: 4.8.1
@@ -233,30 +214,6 @@ importers:
       eslint-plugin-regexp:
         specifier: 3.3.3
         version: 3.3.3(eslint@10.15.0)
-      oxlint:
-        specifier: 1.94.0
-        version: 1.94.0(oxlint-tsgolint@7.0.2007)(vite-plus@1.7.0(@types/node@24.19.2)(@vitest/ui@5.1.0)(oxlint-tsgolint@7.0.2007)(typescript@7.0.2)(yaml@2.9.1))
-      oxlint-flat-config:
-        specifier: 0.4.0
-        version: 0.4.0(oxlint@1.94.0(oxlint-tsgolint@7.0.2007)(vite-plus@1.7.0(@types/node@24.19.2)(@vitest/ui@5.1.0)(oxlint-tsgolint@7.0.2007)(typescript@7.0.2)(yaml@2.9.1)))(vite-plus@1.7.0(@types/node@24.19.2)(@vitest/ui@5.1.0)(oxlint-tsgolint@7.0.2007)(typescript@7.0.2)(yaml@2.9.1))
-      oxlint-tsgolint:
-        specifier: 7.0.2007
-        version: 7.0.2007
-      ultracite:
-        specifier: 8.2.1
-        version: 8.2.1(eslint@10.15.0)(oxfmt@0.79.0(vite-plus@1.7.0(@types/node@24.19.2)(@vitest/ui@5.1.0)(oxlint-tsgolint@7.0.2007)(typescript@7.0.2)(yaml@2.9.1)))(oxlint@1.94.0(oxlint-tsgolint@7.0.2007)(vite-plus@1.7.0(@types/node@24.19.2)(@vitest/ui@5.1.0)(oxlint-tsgolint@7.0.2007)(typescript@7.0.2)(yaml@2.9.1)))
-
-  packages/vp-config:
-    dependencies:
-      '@oxlint-flat-config/composer':
-        specifier: 0.3.1
-        version: 0.3.1(oxlint-flat-config@0.4.0(oxlint@1.94.0(oxlint-tsgolint@7.0.2007)(vite-plus@1.7.0(@types/node@24.19.2)(@vitest/ui@5.1.0)(oxlint-tsgolint@7.0.2007)(typescript@7.0.2)(yaml@2.9.1)))(vite-plus@1.7.0(@types/node@24.19.2)(@vitest/ui@5.1.0)(oxlint-tsgolint@7.0.2007)(typescript@7.0.2)(yaml@2.9.1)))(oxlint@1.94.0(oxlint-tsgolint@7.0.2007)(vite-plus@1.7.0(@types/node@24.19.2)(@vitest/ui@5.1.0)(oxlint-tsgolint@7.0.2007)(typescript@7.0.2)(yaml@2.9.1)))(vite-plus@1.7.0(@types/node@24.19.2)(@vitest/ui@5.1.0)(oxlint-tsgolint@7.0.2007)(typescript@7.0.2)(yaml@2.9.1))
-      '@photon-hq/oxfmt-config':
-        specifier: workspace:*
-        version: link:../oxfmt-config
-      '@photon-hq/oxlint-config':
-        specifier: workspace:*
-        version: link:../oxlint-config
       oxfmt:
         specifier: 0.79.0
         version: 0.79.0(vite-plus@1.7.0(@types/node@24.19.2)(@vitest/ui@5.1.0)(oxlint-tsgolint@7.0.2007)(typescript@7.0.2)(yaml@2.9.1))
@@ -266,6 +223,9 @@ importers:
       oxlint-flat-config:
         specifier: 0.4.0
         version: 0.4.0(oxlint@1.94.0(oxlint-tsgolint@7.0.2007)(vite-plus@1.7.0(@types/node@24.19.2)(@vitest/ui@5.1.0)(oxlint-tsgolint@7.0.2007)(typescript@7.0.2)(yaml@2.9.1)))(vite-plus@1.7.0(@types/node@24.19.2)(@vitest/ui@5.1.0)(oxlint-tsgolint@7.0.2007)(typescript@7.0.2)(yaml@2.9.1))
+      ultracite:
+        specifier: 8.2.1
+        version: 8.2.1(eslint@10.15.0)(oxfmt@0.79.0(vite-plus@1.7.0(@types/node@24.19.2)(@vitest/ui@5.1.0)(oxlint-tsgolint@7.0.2007)(typescript@7.0.2)(yaml@2.9.1)))(oxlint@1.94.0(oxlint-tsgolint@7.0.2007)(vite-plus@1.7.0(@types/node@24.19.2)(@vitest/ui@5.1.0)(oxlint-tsgolint@7.0.2007)(typescript@7.0.2)(yaml@2.9.1)))
       vite-plus:
         specifier: 1.7.0
         version: 1.7.0(@types/node@24.19.2)(@vitest/ui@5.1.0)(oxlint-tsgolint@7.0.2007)(typescript@7.0.2)(yaml@2.9.1)

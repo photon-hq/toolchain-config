@@ -17,7 +17,7 @@ export interface PhotonOptions {
   packages?: Record<string, ProjectType>;
   /** Globs to ignore on top of the shared list. Like Oxlint's `ignorePatterns`, `vendor` matches at any depth. */
   ignorePatterns?: string[];
-  /** Type-aware rules, which need `oxlint-tsgolint` and a TS 7 compatible tsconfig. Defaults to `true`. */
+  /** Type-aware rules, which need a TS 7 compatible tsconfig. Defaults to `true`. */
   typeAware?: boolean;
 }
 
@@ -40,7 +40,7 @@ const antfuPlugin = resolvePlugin("antfu", "eslint-plugin-antfu");
 
 const sourceExtensions = "{ts,tsx,mts,cts,js,jsx,mjs,cjs}";
 
-export const globs: Record<
+const globs: Record<
   "config" | "entrypoints" | "generated" | "scripts" | "tests" | "vitest",
   string[]
 > = {
@@ -66,7 +66,7 @@ export const globs: Record<
 };
 
 /** Ultracite's list, plus `src/gen`, where Photon's buf output lives. */
-export const ignorePatterns: string[] = [
+const ignorePatterns: string[] = [
   ...ultraciteCore.ignorePatterns,
   "**/src/gen",
 ];
@@ -302,11 +302,7 @@ export const photonConfigs = (options: PhotonOptions): FlatConfigItem[] => [
   ...roleConfigs,
 ];
 
-/**
- * Photon's Oxlint config: `export default photon({ type: "service" })` in oxlint.config.ts.
- * Extra config objects come after Photon's, so they win. Chain `.override(name, patch)`,
- * `.remove(name)` or another composer step to change one of Photon's objects by name.
- */
+/** Standalone Oxlint config for this repository and its test fixtures. */
 export const photon = (
   options: PhotonOptions,
   ...configs: ConfigInput[]

@@ -6,7 +6,7 @@ import { parseArgs } from "node:util";
 import { render, rewrite } from "./biome-ignore.ts";
 import type { Directive, Outcome } from "./biome-ignore.ts";
 
-const USAGE = `Usage: node <toolchain-configs>/packages/biome-ignore-codemod/src/codemod.ts [--check] [--no-prune] [--oxlint <command>] [--json]
+const USAGE = `Usage: node <toolchain-config>/packages/biome-ignore-codemod/src/codemod.ts [--check] [--no-prune] [--oxlint <command>] [--json]
 
 Rewrites biome-ignore comments in the git-tracked files of the current
 directory into oxlint-disable comments, keeping the reason text. Rules Oxlint

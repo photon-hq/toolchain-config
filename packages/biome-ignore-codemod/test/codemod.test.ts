@@ -9,7 +9,9 @@ const oxlint = fileURLToPath(
   new URL("../../../node_modules/.bin/oxlint", import.meta.url)
 );
 const codemod = fileURLToPath(new URL("../src/codemod.ts", import.meta.url));
-const preset = fileURLToPath(import.meta.resolve("@photon-hq/oxlint-config"));
+const preset = fileURLToPath(
+  new URL("../../vp-config/src/lint.ts", import.meta.url)
+);
 const suppressed =
   "// biome-ignore lint/suspicious/noDebugger: intentional\ndebugger;\n";
 const converted =
