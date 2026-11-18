@@ -1,0 +1,66 @@
+name: Publish vp-config 0.1.0
+
+on: workflow_dispatch
+
+permissions: {}
+
+concurrency: publish-vp-config-0.1.0
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: bd231565a005e898e49b6886ababda09b5fe5fe4
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.22.3
+          package-manager-cache: false
+      - name: Check and pack the release
+        run: |
+          corepack enable pnpm
+          pnpm install --frozen-lockfile
+          pnpm check
+          pnpm --filter @photon-hq/vp-config pack --pack-destination "$RUNNER_TEMP"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vp-config-0.1.0
+          path: ${{ runner.temp }}/photon-hq-vp-config-0.1.0.tgz
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      packages: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: vp-config-0.1.0
+          path: ${{ runner.temp }}/release
+      - name: Publish only the reviewed tarball and verify latest
+        shell: bash
+        env:
+          NODE_AUTH_TOKEN: ${{ github.token }}
+        run: |
+          file="$RUNNER_TEMP/release/photon-hq-vp-config-0.1.0.tgz"
+          sha256sum --check <<< "ed61c2889353fdc52fecb688eafdebe6dcf2c7a9c21467c72ec40c77a2cff45a  $file"
+          registry=https://npm.pkg.github.com
+          export NPM_CONFIG_USERCONFIG="$RUNNER_TEMP/github-packages.npmrc"
+          printf '%s\n' "@photon-hq:registry=$registry" '//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}' > "$NPM_CONFIG_USERCONFIG"
+          status=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
+            --header @- "$registry/@photon-hq%2fvp-config" <<< "Authorization: Bearer $NODE_AUTH_TOKEN")
+          case "$status" in
+            404) npm publish "$file" --registry="$registry" --tag=latest --access=restricted --ignore-scripts ;;
+            200) echo "Package already exists. Verifying without publishing." ;;
+            *) echo "Registry preflight returned HTTP $status"; exit 1 ;;
+          esac
+          integrity="sha512-$(openssl dgst -sha512 -binary "$file" | openssl base64 -A)"
+          npm view @photon-hq/vp-config@0.1.0 version dist-tags.latest dist.integrity --registry="$registry" --prefer-online --json |
+            jq -e --arg sri "$integrity" '., (.version == "0.1.0" and .["dist-tags.latest"] == .version and .["dist.integrity"] == $sri)'
