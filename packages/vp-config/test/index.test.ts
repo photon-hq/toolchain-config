@@ -1,7 +1,8 @@
+import type { OxlintOverride } from "oxlint";
 import { describe, expect, it } from "vitest";
 import { photon } from "../src/index.ts";
 
-const maxLinesOn = (overrides: { rules?: Record<string, unknown> }[] = []) =>
+const maxLinesOn = (overrides: OxlintOverride[] = []) =>
   overrides.some((override) => Array.isArray(override.rules?.["max-lines"]));
 
 describe(photon, () => {
@@ -14,6 +15,7 @@ describe(photon, () => {
         test: { include: ["src/**/*.test.ts"] },
       }
     );
+
     expect(config.fmt).toMatchObject({
       printWidth: 100,
       semi: true,
@@ -32,9 +34,11 @@ describe(photon, () => {
   it("changes lint objects by name", async () => {
     const config = await photon({ type: "service" });
     expect(maxLinesOn(config.lint?.overrides)).toBe(true);
+
     const changed = await photon({ type: "service" }).remove(
       "photon/max-lines"
     );
+
     expect(maxLinesOn(changed.lint?.overrides)).toBe(false);
   });
 });

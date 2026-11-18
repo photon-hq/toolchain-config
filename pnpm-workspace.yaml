@@ -63,3 +63,4 @@ minimumReleaseAgeExclude:
   - oxlint@1.94.0
   - tsrs@7.1.0-beta.tsrs2
   - vite-plus@1.7.0
+  - "@interfere/landmines@0.1.0"

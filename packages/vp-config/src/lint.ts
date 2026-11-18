@@ -32,10 +32,12 @@ const resolvePlugin = (
 
 const regexpPlugin = resolvePlugin("regexp", "eslint-plugin-regexp");
 const nodePlugin = resolvePlugin("n", "eslint-plugin-n");
+
 const commentsPlugin = resolvePlugin(
   "eslint-comments",
   "@eslint-community/eslint-plugin-eslint-comments"
 );
+
 const antfuPlugin = resolvePlugin("antfu", "eslint-plugin-antfu");
 
 const sourceExtensions = "{ts,tsx,mts,cts,js,jsx,mjs,cjs}";
@@ -103,8 +105,10 @@ const typeConfigs = (
   root?: ProjectType
 ): FlatConfigItem[] => {
   const scope = dir === undefined ? {} : { basePath: dir };
+
   const name =
     dir === undefined ? `photon/type/${type}` : `photon/type/${type}@${dir}`;
+
   const configs: FlatConfigItem[] = [
     {
       ...scope,
@@ -125,6 +129,7 @@ const typeConfigs = (
       },
     },
   ];
+
   if (type === "service") {
     configs.push({
       ...scope,
@@ -133,6 +138,7 @@ const typeConfigs = (
       rules: { "unicorn/no-process-exit": "off" },
     });
   }
+
   return configs;
 };
 
@@ -201,6 +207,46 @@ const sharedConfigs: FlatConfigItem[] = [
     rules: {
       "antfu/no-import-dist": "error",
       "antfu/no-import-node-modules-by-path": "error",
+    },
+  },
+  {
+    jsPlugins: [
+      resolvePlugin("anti-slop", "../plugins/anti-slop.generated.mjs"),
+    ],
+    name: "photon/anti-slop",
+    rules: {
+      "anti-slop/no-chained-type-assertions": "error",
+      "anti-slop/no-conditional-empty-object-spread": "error",
+      "anti-slop/no-known-value-widening": "error",
+      "anti-slop/no-object-parameters": "error",
+      "anti-slop/no-reduce-accumulator-copy": "error",
+      "anti-slop/no-reflect-apply": "error",
+      "anti-slop/no-reflect-get": "error",
+      "anti-slop/no-runtime-typeof": "error",
+      "anti-slop/no-unknown-parameters": "error",
+      "anti-slop/no-unknown-returns": "error",
+      "anti-slop/no-unknown-type-aliases": "error",
+      "anti-slop/no-unsafe-dictionary-type": "error",
+      "anti-slop/no-widen-then-assert": "error",
+      "anti-slop/require-readable-spacing": "error",
+      "anti-slop/require-safety-comment-for-type-assertion": "error",
+    },
+  },
+  {
+    jsPlugins: [
+      resolvePlugin("landmines-testing", "@interfere/landmines/testing"),
+      resolvePlugin("landmines-structure", "@interfere/landmines/structure"),
+    ],
+    name: "photon/landmines",
+    rules: {
+      "landmines-testing/no-fixed-sleep": "error",
+      "landmines-testing/no-flake-masking": "error",
+      "landmines-testing/no-test-doubles": "error",
+      "landmines-testing/no-unsignaled-poll": "error",
+      "landmines-testing/strict-msw": "error",
+      "landmines-structure/colocated-tests": "error",
+      "landmines-structure/package-exports": "error",
+      "landmines-structure/test-file-names": "error",
     },
   },
   {
@@ -287,6 +333,7 @@ export const photonConfigs = (options: PhotonOptions): FlatConfigItem[] => [
       ...(options.ignorePatterns ?? []).map((pattern) => {
         const negated = pattern.startsWith("!");
         const glob = negated ? pattern.slice(1) : pattern;
+
         return `${negated ? "!" : ""}${glob.includes("/") ? glob : `**/${glob}`}`;
       }),
     ],
