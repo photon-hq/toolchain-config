@@ -24,11 +24,12 @@
     "registry": "https://npm.pkg.github.com"
   },
   "scripts": {
-    "build": "tsdown src/index.ts --dts --platform node"
+    "build": "tsdown src/index.ts src/photon-jsdoc.ts --dts --platform node"
   },
   "dependencies": {
     "@eslint-community/eslint-plugin-eslint-comments": "4.8.1",
     "@interfere/landmines": "0.1.0",
+    "@microsoft/tsdoc": "0.17.1",
     "@oxlint-flat-config/composer": "0.3.1",
     "@oxlint/plugins": "1.94.0",
     "eslint-plugin-antfu": "3.3.1",

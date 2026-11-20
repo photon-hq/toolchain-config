@@ -27,7 +27,11 @@ const resolvePlugin = (
 ): ExternalPluginEntry => ({
   name,
   // Absolute, because Oxlint resolves a bare specifier from the consumer's config, where these aren't installed.
-  specifier: fileURLToPath(import.meta.resolve(specifier)),
+  specifier: fileURLToPath(
+    specifier.startsWith(".")
+      ? new URL(specifier, import.meta.url)
+      : import.meta.resolve(specifier)
+  ),
 });
 
 const regexpPlugin = resolvePlugin("regexp", "eslint-plugin-regexp");
@@ -148,7 +152,7 @@ const sharedConfigs: FlatConfigItem[] = [
   ...fromOxlint("ultracite/core", ultraciteCore),
   ...fromOxlint("ultracite/vitest", ultraciteVitest),
   {
-    jsPlugins: [resolvePlugin("photon-jsdoc", "../plugins/photon-jsdoc.mjs")],
+    jsPlugins: [resolvePlugin("photon-jsdoc", "../dist/photon-jsdoc.mjs")],
     name: "photon/base",
     rules: {
       // Restate handlers and migrations await in order on purpose (1,094 suppression comments in the pilots say so).
