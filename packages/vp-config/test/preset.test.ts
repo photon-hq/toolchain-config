@@ -329,10 +329,14 @@ describe(photon, () => {
         "/** @public consumed by PR #2 */\nexport const a = 1;\n",
       "multi-tag.ts": "/** @beta @public */\nexport const a = 1;\n",
       "multiline-bare.ts": "/**\n * @public\n */\nexport const a = 1;\n",
+      "multiline-inline-code.ts":
+        "/**\n * `\n * @public\n * `\n */\nexport const a = 1;\n",
       "non-jsdoc.ts":
         "/* @public */\n/*** @public ***/\n// @public\n/**\n * Uses @public/pkg.\n */\nexport const a = 1;\n",
       "param-continuation.ts":
         "/**\n * @param value - Input.\n *   More detail on input.\n * @public\n */\nexport const a = (value: number): number => value;\n",
+      "param-mention.ts":
+        "/** @param mode - Use @public for public visibility. */\nexport const a = (mode: string): string => mode;\n",
       "scoped-prose.ts":
         "/**\n * @photon-hq/cli consumes this in PR #2.\n * @public\n */\nexport const a = 1;\n",
       "tag-only.ts":

@@ -1,7 +1,7 @@
 const LEADING_STAR_RE = /^\s*\*\s?/;
 const TRAILING_STARS_RE = /\*+$/;
-const FIRST_TAG_RE = /(?:^|\s)@[a-z][\w-]*(?=\s|$)/i;
-const PUBLIC_TAG_RE = /(?:^|\s)@public(?=\s|$)/;
+const BLOCK_TAG_RE = /^@[A-Za-z][\w-]*(?=\s|$)/;
+const PUBLIC_TAG_LINE_RE = /^(?:@[A-Za-z][\w-]*\s+)*@public(?=\s|$)/;
 const PROSE_CHAR_RE = /[\p{L}\p{N}]/u;
 
 /**
@@ -26,6 +26,19 @@ const countRun = (text, start, char) => {
   return index - start;
 };
 
+/** @type {(text: string) => number} */
+const countNewlines = (text) => {
+  let count = 0;
+
+  for (const char of text) {
+    if (char === "\n") {
+      count += 1;
+    }
+  }
+
+  return count;
+};
+
 /** @type {(text: string, start: number, length: number) => number} */
 const findClosingBackticks = (text, start, length) => {
   let index = start;
@@ -48,17 +61,17 @@ const findClosingBackticks = (text, start, length) => {
   return -1;
 };
 
-/** @type {(line: string) => string} */
-const stripInlineCode = (line) => {
-  if (!line.includes("`")) {
-    return line;
+/** @type {(text: string) => string} */
+const stripInlineCode = (text) => {
+  if (!text.includes("`")) {
+    return text;
   }
 
   let out = "";
   let index = 0;
 
-  while (index < line.length) {
-    const current = line[index];
+  while (index < text.length) {
+    const current = text[index];
 
     if (current !== "`") {
       out += current ?? "";
@@ -66,15 +79,16 @@ const stripInlineCode = (line) => {
       continue;
     }
 
-    const ticks = countRun(line, index, "`");
-    const close = findClosingBackticks(line, index + ticks, ticks);
+    const ticks = countRun(text, index, "`");
+    const close = findClosingBackticks(text, index + ticks, ticks);
 
     if (close === -1) {
-      out += line.slice(index, index + ticks);
+      out += text.slice(index, index + ticks);
       index += ticks;
     } else {
-      const inner = line.slice(index + ticks, close);
-      out += PROSE_CHAR_RE.test(inner) ? "code" : " ";
+      const inner = text.slice(index + ticks, close);
+      const token = PROSE_CHAR_RE.test(inner) ? "code" : " ";
+      out += `${token}${"\n".repeat(countNewlines(inner))}`;
       index = close + ticks;
     }
   }
@@ -116,28 +130,19 @@ const isClosingFence = (trimmed, fence) => {
   return count >= fence.count && trimmed.slice(count).trim() === "";
 };
 
-/** @type {(comment: CommentNode) => boolean} */
-const isMissingPublicDescription = (comment) => {
-  if (
-    comment.type !== "Block" ||
-    !comment.value.startsWith("*") ||
-    comment.value.startsWith("**")
-  ) {
-    return false;
-  }
-
-  const lines = comment.value
+/** @type {(commentValue: string) => string[]} */
+const extractNonFencedLines = (commentValue) => {
+  const rawLines = commentValue
     .slice(1)
     .replace(TRAILING_STARS_RE, "")
     .split(/\r?\n/);
 
   /** @type {FenceState | null} */
   let fence = null;
-  let inTagSection = false;
-  let hasPublicTag = false;
-  let hasDescription = false;
+  /** @type {string[]} */
+  const kept = [];
 
-  for (const [index, rawLine] of lines.entries()) {
+  for (const [index, rawLine] of rawLines.entries()) {
     const content =
       index === 0 ? rawLine : rawLine.replace(LEADING_STAR_RE, "");
 
@@ -153,13 +158,32 @@ const isMissingPublicDescription = (comment) => {
 
     fence = parseOpeningFence(trimmed);
 
-    if (fence !== null) {
-      continue;
+    if (fence === null) {
+      kept.push(trimmed);
     }
+  }
 
-    const cleaned = stripInlineCode(trimmed);
+  return stripInlineCode(kept.join("\n")).split("\n");
+};
 
-    if (PUBLIC_TAG_RE.test(cleaned)) {
+/** @type {(comment: CommentNode) => boolean} */
+const isMissingPublicDescription = (comment) => {
+  if (
+    comment.type !== "Block" ||
+    !comment.value.startsWith("*") ||
+    comment.value.startsWith("**")
+  ) {
+    return false;
+  }
+
+  let inTagSection = false;
+  let hasPublicTag = false;
+  let hasDescription = false;
+
+  for (const rawLine of extractNonFencedLines(comment.value)) {
+    const line = rawLine.trim();
+
+    if (PUBLIC_TAG_LINE_RE.test(line)) {
       hasPublicTag = true;
     }
 
@@ -167,16 +191,12 @@ const isMissingPublicDescription = (comment) => {
       continue;
     }
 
-    const tagIndex = cleaned.search(FIRST_TAG_RE);
-
-    if (tagIndex === 0) {
+    if (BLOCK_TAG_RE.test(line)) {
       inTagSection = true;
       continue;
     }
 
-    const prose = tagIndex === -1 ? cleaned : cleaned.slice(0, tagIndex);
-
-    if (PROSE_CHAR_RE.test(prose)) {
+    if (PROSE_CHAR_RE.test(line)) {
       hasDescription = true;
     }
   }
