@@ -120,6 +120,16 @@ ruleTester.run("require-public-description", requirePublicDescriptionRule, {
       errors: [{ line: 2, messageId: "missingDescription" }],
       name: "comment after decorator on exported class reported once",
     },
+    {
+      code: "declare const first: ClassDecorator;\ndeclare const second: ClassDecorator;\nexport @first /** @public */ @second class Service {}",
+      errors: [{ line: 3, messageId: "missingDescription" }],
+      name: "comment between multiple decorators on exported class reported once",
+    },
+    {
+      code: "enum Kind {\n  /** @public */\n  Alpha = 1,\n}\nexport { Kind };",
+      errors: [{ line: 2, messageId: "missingDescription" }],
+      name: "bare @public on member of re-exported enum",
+    },
   ],
   valid: [
     "export const plain = 1;",
@@ -127,6 +137,7 @@ ruleTester.run("require-public-description", requirePublicDescriptionRule, {
     "/** @public */\nfunction internalFn(): void {}\ninternalFn();",
     "/** @public */\ntype InternalType = string;",
     "/** @public */\ninterface InternalShape { id: string; }",
+    "enum InternalEnum {\n  /** @public */\n  Alpha = 1,\n}",
     "/** @public */\n\n/** Documented export without public tag. */\nexport const a = 1;",
     "/* @public */\n/*** @public ***/\n// @public\nexport const a = 1;",
     "/**\n * Reason above.\n * @public\n */\nexport const a = 1;",

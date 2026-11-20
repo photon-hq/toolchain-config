@@ -137,6 +137,8 @@ const isMissingPublicDescription = (
 export const requirePublicDescriptionRule: Rule = defineRule({
   createOnce(context) {
     const checkedStarts = new Set<number>();
+    const exportedNames = new Set<string>();
+    const localEnums = new Map<string, ESTree.TSEnumDeclaration[]>();
 
     const checkAttachedJsdoc = (comments: readonly Comment[]): void => {
       const comment = comments.findLast(isJsdocBlock);
@@ -155,20 +157,29 @@ export const requirePublicDescriptionRule: Rule = defineRule({
       }
     };
 
+    const checkEnumMembers = (enumDecl: ESTree.TSEnumDeclaration): void => {
+      for (const member of enumDecl.body.members) {
+        checkAttachedJsdoc(context.sourceCode.getCommentsBefore(member));
+      }
+    };
+
+    const markExportedName = (name: string): void => {
+      exportedNames.add(name);
+      const enums = localEnums.get(name);
+
+      if (enums !== undefined) {
+        for (const enumDecl of enums) {
+          checkEnumMembers(enumDecl);
+        }
+      }
+    };
+
     const checkClassDecorators = (
       decorators: readonly ESTree.Decorator[]
     ): void => {
-      const [firstDecorator] = decorators;
-      const lastDecorator = decorators.at(-1);
-
-      if (firstDecorator !== undefined) {
-        checkAttachedJsdoc(
-          context.sourceCode.getCommentsBefore(firstDecorator)
-        );
-      }
-
-      if (lastDecorator !== undefined) {
-        checkAttachedJsdoc(context.sourceCode.getCommentsAfter(lastDecorator));
+      for (const decorator of decorators) {
+        checkAttachedJsdoc(context.sourceCode.getCommentsBefore(decorator));
+        checkAttachedJsdoc(context.sourceCode.getCommentsAfter(decorator));
       }
     };
 
@@ -186,6 +197,8 @@ export const requirePublicDescriptionRule: Rule = defineRule({
           node.declaration.type === "ClassExpression"
         ) {
           checkClassDecorators(node.declaration.decorators);
+        } else if (node.declaration.type === "Identifier") {
+          markExportedName(node.declaration.name);
         }
       },
       ExportNamedDeclaration(node) {
@@ -199,25 +212,50 @@ export const requirePublicDescriptionRule: Rule = defineRule({
             for (const declarator of node.declaration.declarations) {
               checkAttachedJsdoc(sourceCode.getCommentsBefore(declarator));
             }
-          }
-
-          if (node.declaration.type === "ClassDeclaration") {
+          } else if (node.declaration.type === "ClassDeclaration") {
             checkClassDecorators(node.declaration.decorators);
+          } else if (node.declaration.type === "TSEnumDeclaration") {
+            checkEnumMembers(node.declaration);
+            markExportedName(node.declaration.id.name);
           }
         }
 
         for (const specifier of node.specifiers) {
           checkAttachedJsdoc(sourceCode.getCommentsBefore(specifier));
+
+          if (node.source === null && specifier.local.type === "Identifier") {
+            markExportedName(specifier.local.name);
+          }
         }
       },
-      TSEnumMember(node) {
-        checkAttachedJsdoc(context.sourceCode.getCommentsBefore(node));
+      TSEnumDeclaration(node) {
+        if (node.parent.type !== "Program") {
+          return;
+        }
+
+        if (exportedNames.has(node.id.name)) {
+          checkEnumMembers(node);
+
+          return;
+        }
+
+        const existing = localEnums.get(node.id.name);
+
+        if (existing === undefined) {
+          localEnums.set(node.id.name, [node]);
+        } else {
+          existing.push(node);
+        }
       },
       TSExportAssignment(node) {
         checkAttachedJsdoc(context.sourceCode.getCommentsBefore(node));
         checkAttachedJsdoc(
           context.sourceCode.getCommentsBefore(node.expression)
         );
+
+        if (node.expression.type === "Identifier") {
+          markExportedName(node.expression.name);
+        }
       },
       before() {
         if (!context.sourceCode.text.includes("@public")) {
@@ -225,6 +263,8 @@ export const requirePublicDescriptionRule: Rule = defineRule({
         }
 
         checkedStarts.clear();
+        exportedNames.clear();
+        localEnums.clear();
 
         return true;
       },
