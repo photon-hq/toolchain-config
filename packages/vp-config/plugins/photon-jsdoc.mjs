@@ -139,8 +139,17 @@ const extractNonFencedLines = (commentValue) => {
 
   /** @type {FenceState | null} */
   let fence = null;
+  /** @type {string[][]} */
+  const paragraphs = [];
   /** @type {string[]} */
-  const kept = [];
+  let currentParagraph = [];
+
+  const flushParagraph = () => {
+    if (currentParagraph.length > 0) {
+      paragraphs.push(currentParagraph);
+      currentParagraph = [];
+    }
+  };
 
   for (const [index, rawLine] of rawLines.entries()) {
     const content =
@@ -158,12 +167,19 @@ const extractNonFencedLines = (commentValue) => {
 
     fence = parseOpeningFence(trimmed);
 
-    if (fence === null) {
-      kept.push(trimmed);
+    if (fence !== null || trimmed === "") {
+      flushParagraph();
+      continue;
     }
+
+    currentParagraph.push(trimmed);
   }
 
-  return stripInlineCode(kept.join("\n")).split("\n");
+  flushParagraph();
+
+  return paragraphs.flatMap((paragraph) =>
+    stripInlineCode(paragraph.join("\n")).split("\n")
+  );
 };
 
 /** @type {(comment: CommentNode) => boolean} */

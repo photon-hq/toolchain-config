@@ -319,6 +319,10 @@ describe(photon, () => {
       "bare.ts": "/** @public */\nexport const a = 1;\n",
       "code-fence.ts":
         "/**\n * ```ts\n * @public\n * ```\n */\nexport const a = 1;\n",
+      "cross-blank-backticks.ts":
+        "/**\n * `\n *\n * @public\n * `\n */\nexport const a = 1;\n",
+      "cross-fence-backticks.ts":
+        "/**\n * `\n * ```ts\n * const x = 1;\n * ```\n * @public\n * `\n */\nexport const a = 1;\n",
       "described.ts":
         "/**\n * Consumed by stacked PR #2.\n * @public\n */\nexport const a = 1;\n",
       "empty-inline-code.ts":
@@ -347,6 +351,8 @@ describe(photon, () => {
 
     const expectedMissing = [
       "bare.ts",
+      "cross-blank-backticks.ts",
+      "cross-fence-backticks.ts",
       "empty-inline-code.ts",
       "inline-reason.ts",
       "multi-tag.ts",
