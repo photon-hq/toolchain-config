@@ -128,7 +128,7 @@ describe(knip, () => {
     expect(indexTypes).not.toMatch(/\bknip\b/);
   });
 
-  it("sets includeEntryExports from the project type and merges overrides", () => {
+  it("sets includeEntryExports from the project type and merges overrides symmetrically", () => {
     expect(knip({ type: "lib" }).includeEntryExports).toBe(false);
     expect(knip({ type: "service" }).includeEntryExports).toBe(true);
     expect(knip({ type: "cli" }).includeEntryExports).toBe(true);
@@ -138,7 +138,11 @@ describe(knip, () => {
     const merged = knip(
       {
         ignorePatterns: ["vendor", "!keep.ts"],
-        packages: { "./packages/cli/": "cli", "packages/*": "lib" },
+        packages: {
+          "./packages/cli/": "cli",
+          "packages/**": "lib",
+          "packages/exact-lib": "lib",
+        },
         type: "service",
       },
       {
@@ -147,8 +151,9 @@ describe(knip, () => {
         ignoreIssues: { "**/gen/**": ["unlisted"] },
         workspaces: {
           "apps/fanout-webhook": { ignoreBinaries: ["kubectl"] },
+          "packages/*": { ignoreDependencies: ["shared-ignored"] },
           "packages/cli": { ignoreBinaries: ["sh"] },
-          "packages/schema": { ignoreDependencies: ["@bufbuild/protobuf"] },
+          "packages/group/sdk": { ignoreDependencies: ["@bufbuild/protobuf"] },
           "packages/strict-lib": {
             ignoreDependencies: ["foo"],
             includeEntryExports: true,
@@ -168,9 +173,21 @@ describe(knip, () => {
     expect(merged.workspaces).toStrictEqual({
       ".": { entry: ["rolldown.config.mjs"] },
       "apps/fanout-webhook": { ignoreBinaries: ["kubectl"] },
-      "packages/*": { includeEntryExports: false },
-      "packages/cli": { ignoreBinaries: ["sh"], includeEntryExports: true },
-      "packages/schema": {
+      "packages/*": {
+        ignoreDependencies: ["shared-ignored"],
+        includeEntryExports: false,
+      },
+      "packages/**": { includeEntryExports: false },
+      "packages/cli": {
+        ignoreBinaries: ["sh"],
+        ignoreDependencies: ["shared-ignored"],
+        includeEntryExports: true,
+      },
+      "packages/exact-lib": {
+        ignoreDependencies: ["shared-ignored"],
+        includeEntryExports: false,
+      },
+      "packages/group/sdk": {
         ignoreDependencies: ["@bufbuild/protobuf"],
         includeEntryExports: false,
       },
@@ -181,12 +198,12 @@ describe(knip, () => {
     });
   });
 
-  it("handles Photon service conventions and Drizzle schemas without evaluating drizzle.config.ts", () => {
+  it("handles Photon service conventions and recursive Drizzle schema globs without evaluating drizzle.config.ts", () => {
     const baseFiles = {
       "drizzle.config.ts":
-        'throw new Error("DATABASE_URL is required");\nexport default { schema: "./src/schema.ts" };\n',
+        'throw new Error("DATABASE_URL is required");\n// schema: "./src/ignored-comment.ts"\nexport default { schema: "./src/**/schema.ts" };\n',
       "drizzle.offline.config.ts":
-        "export default { dialect: 'postgresql', schema: ['./src/db/schema'] };\n",
+        "export default { dialect: 'postgresql', schema: ['./src/db/tables'] };\n",
       "oxfmt.config.ts": "export default { semi: true };\n",
       "oxlint.config.ts": "export default {};\n",
       "package.json": JSON.stringify({
@@ -200,13 +217,13 @@ describe(knip, () => {
         "export const runApp = (): number => internalHelper();",
         "",
       ].join("\n"),
-      "src/db/schema/outbox.ts": "export const outboxTable = { id: 1 };\n",
+      "src/db/tables/outbox.ts": "export const outboxTable = { id: 1 };\n",
       "src/events-index.ts": 'import { runApp } from "./app.ts";\nrunApp();',
       "src/gen/message_pb.ts":
         "export const UnusedGeneratedSchema = {};\nexport type UnusedGeneratedType = string;\n",
       "src/index.ts":
         'import { runApp } from "./app.ts";\nimport "./gen/message_pb.ts";\nrunApp();\n',
-      "src/schema.ts": "export const usersTable = { id: 1 };\n",
+      "src/users/schema.ts": "export const usersTable = { id: 1 };\n",
       "test/app.e2e.ts": 'import { runApp } from "../src/app.ts";\nrunApp();\n',
       "test/app.test.ts":
         'import { runApp } from "../src/app.ts";\nrunApp();\n',
@@ -269,8 +286,10 @@ describe(knip, () => {
     ]);
   });
 
-  it("preserves wildcard package types across exact workspace overrides and honors ignorePatterns", () => {
+  it("preserves wildcard and exact workspace settings and honors top-level drizzle opt-out", () => {
     const files = {
+      "apps/api/drizzle.config.ts":
+        'export default { schema: "./src/only-drizzle.ts" };\n',
       "apps/api/package.json": JSON.stringify({
         name: "@fixture/api",
         private: true,
@@ -278,39 +297,49 @@ describe(knip, () => {
       }),
       "apps/api/src/index.ts":
         'import { shared } from "@fixture/sdk";\nexport const deadApiExport = shared();\n',
+      "apps/api/src/only-drizzle.ts": "export const table = 1;\n",
       "apps/api/vendor/ignored.ts": "export const vendorDead = 1;\n",
       "package.json": JSON.stringify({
         name: "monorepo-fixture",
         private: true,
         type: "module",
       }),
-      "packages/sdk/package.json": JSON.stringify({
+      "packages/group/sdk/package.json": JSON.stringify({
         dependencies: { "ignored-dep": "1.0.0" },
         exports: { ".": "./src/index.ts" },
         name: "@fixture/sdk",
         type: "module",
       }),
-      "packages/sdk/src/index.ts":
+      "packages/group/sdk/src/index.ts":
         "export const shared = (): number => 1;\nexport const publicSdkExport = (): number => 2;\n",
-      "pnpm-workspace.yaml": "packages:\n  - apps/*\n  - packages/*\n",
+      "pnpm-workspace.yaml": "packages:\n  - apps/*\n  - packages/**\n",
     };
 
     const res = runKnip(
       files,
       {
         ignorePatterns: ["vendor"],
-        packages: { "packages/*": "lib" },
+        packages: { "packages/**": "lib" },
         type: "service",
       },
       {
+        drizzle: false,
         workspaces: {
-          "packages/sdk": { ignoreDependencies: ["ignored-dep"] },
+          "packages/group/sdk": { ignoreDependencies: ["ignored-dep"] },
         },
       }
     );
 
     expect(res.status).toBe(1);
     expect(res.report.issues).toStrictEqual([
+      expect.objectContaining({
+        file: "apps/api/drizzle.config.ts",
+        files: expect.arrayContaining([expect.anything()]),
+      }),
+      expect.objectContaining({
+        file: "apps/api/src/only-drizzle.ts",
+        files: expect.arrayContaining([expect.anything()]),
+      }),
       expect.objectContaining({
         exports: [expect.objectContaining({ name: "deadApiExport" })],
         file: "apps/api/src/index.ts",

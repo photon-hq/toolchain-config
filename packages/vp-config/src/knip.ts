@@ -27,7 +27,8 @@ const baseDrizzleEntry = `drizzle{,.*}.config.{${sourceExtensions},json}`;
 
 const drizzleConfigNameRe = /^drizzle(?:\..+)?\.config\.(?:[cm]?[jt]sx?|json)$/;
 
-const commentRe = /\/\*[\s\S]*?\*\/|(?<!:)\/\/.*$/gm;
+const stringOrCommentRe =
+  /(?<quoted>["'`])(?:\\.|(?!\k<quoted>)[\s\S])*?\k<quoted>|\/\*[\s\S]*?\*\/|\/\/.*$/gm;
 
 const schemaPropRe =
   /(?:["']schema["']|\bschema)\s*:\s*(?:\[(?<list>[\s\S]*?)\]|(?<quote>["'`])(?<single>(?:\\.|(?!\k<quote>)[^\\\r\n])+)\k<quote>)/g;
@@ -38,6 +39,16 @@ const schemaArrayItemRe =
 const stackFramePathRe = /(?:file:\/\/|[( ])(?<file>\/[^):\n]+?):\d+:\d+/;
 
 const braceGroupRe = /\{(?<bodyPath>[^{}]+)\}/;
+
+const globTokenRe = /\/\*\*|\*\*\/|\*\*|\*|\?|[\\^$+.()|[\]{}]/g;
+
+const globTokenReplacements = new Map<string, string>([
+  ["/**", "(?:/.*)?"],
+  ["**/", "(?:.+/)?"],
+  ["**", ".*"],
+  ["*", "[^/]*"],
+  ["?", "[^/]"],
+]);
 
 const skippedScanDirs = new Set([
   ".git",
@@ -119,20 +130,33 @@ const expandBraces = (pattern: string): string[] => {
 };
 
 const singleGlobToRegExp = (pattern: string): RegExp => {
-  const escaped = pattern.replaceAll(/[\\^$+?.()|[\]{}]/g, "\\$&");
-
-  const source = escaped
-    .replaceAll("/**", "(?:/.*)?")
-    .replaceAll("**/", "(?:.+/)?")
-    .replaceAll("**", ".*")
-    .replaceAll("*", "[^/]+");
+  const source = pattern.replaceAll(
+    globTokenRe,
+    (token) => globTokenReplacements.get(token) ?? `\\${token}`
+  );
 
   return new RegExp(`^${source}$`);
 };
 
-const matchesWorkspacePattern = (target: string, pattern: string): boolean =>
-  target === pattern ||
-  expandBraces(pattern).some((item) => singleGlobToRegExp(item).test(target));
+const matchesWorkspacePattern = (target: string, pattern: string): boolean => {
+  if (target === pattern) {
+    return true;
+  }
+
+  if (isWildcardKey(target)) {
+    return (
+      pattern.endsWith("/**") &&
+      matchesWorkspacePattern(
+        target.replaceAll("**", "seg").replaceAll("*", "seg"),
+        pattern
+      )
+    );
+  }
+
+  return expandBraces(pattern).some((item) =>
+    singleGlobToRegExp(item).test(target)
+  );
+};
 
 const expandIgnorePattern = (pattern: string): string => {
   const negated = pattern.startsWith("!");
@@ -150,6 +174,11 @@ const toArray = (value: string | string[] | undefined): string[] => {
 
   return Array.isArray(value) ? value : [value];
 };
+
+const stripComments = (source: string): string =>
+  source.replaceAll(stringOrCommentRe, (match, quoted: string | undefined) =>
+    quoted === undefined ? "" : match
+  );
 
 const resolveCallerRootDir = (): string => {
   const selfPath = import.meta.filename;
@@ -195,7 +224,7 @@ const findDrizzleConfigFiles = (
 };
 
 const extractSchemaLiterals = (source: string): string[] => {
-  const cleaned = source.replaceAll(commentRe, "");
+  const cleaned = stripComments(source);
   const literals: string[] = [];
 
   for (const match of cleaned.matchAll(schemaPropRe)) {
@@ -346,70 +375,10 @@ const buildIgnoreIssues = (extra?: IgnoreIssues): IgnoreIssues => {
   return ignoreIssues;
 };
 
-const buildWorkspaces = (
-  packages: Record<string, ProjectType> | undefined,
-  overrides: KnipConfiguration,
-  workspaceDrizzleSchemas: Map<string, string[]>
-): Workspaces => {
-  const workspaces: Workspaces = {};
-
-  const sortedPackages = Object.entries(packages ?? {})
-    .map(([dir, pkgType]) => [normalizeWorkspaceKey(dir), pkgType] as const)
-    .toSorted(([a], [b]) => byPathDepth(b, a));
-
-  const resolveIncludeEntryExports = (key: string): boolean | undefined => {
-    const matched = sortedPackages.find(([pattern]) =>
-      matchesWorkspacePattern(key, pattern)
-    );
-
-    return matched ? matched[1] !== "lib" : undefined;
-  };
-
-  for (const [key, pkgType] of sortedPackages.toReversed()) {
-    workspaces[key] = { includeEntryExports: pkgType !== "lib" };
-  }
-
-  const sortedOverrides = Object.entries(overrides.workspaces ?? {})
-    .map(([dir, wsConfig]) => [normalizeWorkspaceKey(dir), wsConfig] as const)
-    .toSorted(([a], [b]) => byPathDepth(a, b));
-
-  for (const [key, wsConfig] of sortedOverrides) {
-    const inheritedInclude = resolveIncludeEntryExports(key);
-
-    workspaces[key] = {
-      ...(inheritedInclude !== undefined && {
-        includeEntryExports: inheritedInclude,
-      }),
-      ...workspaces[key],
-      ...wsConfig,
-    };
-  }
-
-  for (const [wsKey, schemaEntries] of workspaceDrizzleSchemas) {
-    const mergedWildcardOverrides: WorkspaceProjectConfig = {};
-
-    for (const [pattern, wsConfig] of sortedOverrides) {
-      if (pattern !== wsKey && matchesWorkspacePattern(wsKey, pattern)) {
-        Object.assign(mergedWildcardOverrides, wsConfig);
-      }
-    }
-
-    const inheritedInclude = resolveIncludeEntryExports(wsKey);
-    const existing = workspaces[wsKey];
-
-    workspaces[wsKey] = {
-      ...(inheritedInclude !== undefined && {
-        includeEntryExports: inheritedInclude,
-      }),
-      ...mergedWildcardOverrides,
-      ...existing,
-      ...(existing?.drizzle === undefined &&
-        mergedWildcardOverrides.drizzle === undefined && {
-          drizzle: buildDrizzlePluginConfig(schemaEntries),
-        }),
-    };
-  }
-
+const applyRootWorkspaceFields = (
+  workspaces: Workspaces,
+  overrides: KnipConfiguration
+): void => {
   const rootFields: WorkspaceProjectConfig = {
     ...(overrides.entry !== undefined && { entry: overrides.entry }),
     ...(overrides.project !== undefined && { project: overrides.project }),
@@ -422,6 +391,71 @@ const buildWorkspaces = (
   ) {
     workspaces["."] = { ...rootFields, ...workspaces["."] };
   }
+};
+
+const buildWorkspaces = (
+  packages: Record<string, ProjectType> | undefined,
+  overrides: KnipConfiguration,
+  workspaceDrizzleSchemas: Map<string, string[]>
+): Workspaces => {
+  const workspaces: Workspaces = {};
+
+  const sortedPackages = Object.entries(packages ?? {})
+    .map(([dir, pkgType]) => [normalizeWorkspaceKey(dir), pkgType] as const)
+    .toSorted(([a], [b]) => byPathDepth(b, a));
+
+  const sortedOverrides = Object.entries(overrides.workspaces ?? {})
+    .map(([dir, wsConfig]) => [normalizeWorkspaceKey(dir), wsConfig] as const)
+    .toSorted(([a], [b]) => byPathDepth(a, b));
+
+  const exactOverrides = new Map<string, WorkspaceProjectConfig>();
+
+  for (const [key, wsConfig] of sortedOverrides) {
+    const prev = exactOverrides.get(key);
+    exactOverrides.set(key, prev ? { ...prev, ...wsConfig } : { ...wsConfig });
+  }
+
+  const allKeys = new Set<string>([
+    ...sortedPackages.map(([key]) => key).toReversed(),
+    ...sortedOverrides.map(([key]) => key),
+    ...(overrides.drizzle === false ? [] : workspaceDrizzleSchemas.keys()),
+  ]);
+
+  for (const key of allKeys) {
+    const matchedPkg = sortedPackages.find(([pattern]) =>
+      matchesWorkspacePattern(key, pattern)
+    );
+
+    const inheritedOverrides: WorkspaceProjectConfig = {};
+
+    for (const [pattern, wsConfig] of sortedOverrides) {
+      if (pattern !== key && matchesWorkspacePattern(key, pattern)) {
+        Object.assign(inheritedOverrides, wsConfig);
+      }
+    }
+
+    const directOverride = exactOverrides.get(key);
+    const schemaEntries = workspaceDrizzleSchemas.get(key);
+
+    const canAttachDrizzle =
+      schemaEntries !== undefined &&
+      overrides.drizzle !== false &&
+      inheritedOverrides.drizzle === undefined &&
+      directOverride?.drizzle === undefined;
+
+    workspaces[key] = {
+      ...(matchedPkg !== undefined && {
+        includeEntryExports: matchedPkg[1] !== "lib",
+      }),
+      ...inheritedOverrides,
+      ...directOverride,
+      ...(canAttachDrizzle && {
+        drizzle: buildDrizzlePluginConfig(schemaEntries),
+      }),
+    };
+  }
+
+  applyRootWorkspaceFields(workspaces, overrides);
 
   return workspaces;
 };
