@@ -41,4 +41,34 @@ describe(photon, () => {
 
     expect(maxLinesOn(changed.lint?.overrides)).toBe(false);
   });
+
+  it("scopes photon-jsdoc across lib root and service packages", async () => {
+    const config = await photon({
+      packages: { "apps/api": "service" },
+      type: "lib",
+    });
+
+    const overrides = config.lint?.overrides ?? [];
+    expect(
+      overrides.flatMap((override) =>
+        Array.isArray(override.jsPlugins) ? override.jsPlugins : []
+      )
+    ).toContainEqual(expect.objectContaining({ name: "photon-jsdoc" }));
+    expect(
+      overrides
+        .filter(
+          (override) =>
+            override.rules?.["photon-jsdoc/require-public-description"] !==
+            undefined
+        )
+        .map((override) => ({
+          files: override.files,
+          rule: override.rules?.["photon-jsdoc/require-public-description"],
+        }))
+    ).toStrictEqual([
+      { files: ["**/*"], rule: "off" },
+      { files: ["**/*"], rule: "off" },
+      { files: ["apps/api/**"], rule: "error" },
+    ]);
+  });
 });

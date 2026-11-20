@@ -70,9 +70,19 @@ The rules decide which files to check; they are not limited to test files. For e
 
 `photon/anti-slop` enables the [15 generic rules listed in the preset](packages/vp-config/src/lint.ts). The plugin omits `no-array-filter-map`, `no-module-mocking`, `no-shape-in-symbol-names`, and all Effect rules. For example, both `{ ...(ok ? { value } : {}) }` and `{ ...(ok ? {} : { value }) }` are errors. There is no autofix: setting `value` to `undefined` still creates an own property.
 
+`photon-jsdoc/require-public-description` is an error in `service`, `cli` and `web` packages, and off in `lib` packages (including `packages` directory overrides). Any JSDoc block with `@public` must explain why the export is public on description lines above `@public`, keeping the `@public` line itself empty for `jsdoc/empty-tags`:
+
+```ts
+/**
+ * Consumed by stacked PR #2.
+ * @public
+ */
+export const helper = () => {};
+```
+
 ## Options
 
-- `type`: `service`, `lib`, `cli` or `web`. `service` allows several classes per file, and `process.exit` in `src/index`, `src/main` and `src/server`. `cli` allows `process.exit` anywhere. Every type allows it in `scripts/` and `bin/`.
+- `type`: `service`, `lib`, `cli` or `web`. `service` allows several classes per file, and `process.exit` in `src/index`, `src/main` and `src/server`. `cli` allows `process.exit` anywhere. Every type allows it in `scripts/` and `bin/`. `lib` allows bare `/** @public */` without a description.
 - `packages`: a type per monorepo directory, when it differs from `type`.
 - `ignorePatterns`: globs to ignore on top of the shared list. A pattern without `/`, like `vendor`, matches at any depth.
 - `typeAware`: type-aware rules, on by default.
