@@ -387,5 +387,15 @@ describe(knip, () => {
         file: "apps/api/src/index.ts",
       }),
     ]);
+
+    const depthOrder = knip({
+      packages: { "packages/*/*": "lib", "packages/**": "service" },
+      type: "lib",
+    });
+
+    expect(depthOrder.workspaces).toStrictEqual({
+      "packages/**": { includeEntryExports: true },
+      "packages/*/*": { includeEntryExports: false },
+    });
   });
 });

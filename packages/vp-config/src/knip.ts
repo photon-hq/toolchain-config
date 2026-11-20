@@ -138,18 +138,34 @@ const singleGlobToRegExp = (pattern: string): RegExp => {
   return new RegExp(`^${source}$`);
 };
 
+const standaloneStarRe = /(?<=^|\/)\*(?=$|\/)/g;
+
 const matchesConcretePath = (target: string, pattern: string): boolean =>
   expandBraces(pattern).some((item) => singleGlobToRegExp(item).test(target));
 
 const matchesWildcardBranch = (branch: string, pattern: string): boolean => {
+  if (branch.includes("**") && !pattern.includes("**")) {
+    return false;
+  }
+
+  const starPad = "\uE000".repeat(pattern.length + 2);
+
+  const deepPad = Array.from(
+    { length: pattern.split("/").length + 2 },
+    () => starPad
+  ).join("/");
+
   const minSample = branch
-    .replaceAll("**", "\uE000/\uE000")
+    .replaceAll("/**", "")
+    .replaceAll("**/", "")
+    .replaceAll("**", "")
+    .replaceAll(standaloneStarRe, "\uE002")
     .replaceAll("*", "")
     .replaceAll("?", "\uE001");
 
   const maxSample = branch
-    .replaceAll("**", "\uE000\uE000/\uE000\uE000")
-    .replaceAll("*", "\uE000\uE000")
+    .replaceAll("**", deepPad)
+    .replaceAll("*", starPad)
     .replaceAll("?", "\uE001");
 
   return (
