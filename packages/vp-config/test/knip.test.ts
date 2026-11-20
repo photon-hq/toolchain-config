@@ -1,5 +1,11 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,9 +14,9 @@ import { describe, expect, it } from "vitest";
 import { knip } from "../src/knip.ts";
 import type { KnipOptions } from "../src/knip.ts";
 
-const knipCli = fileURLToPath(
-  new URL("../../../node_modules/.bin/knip", import.meta.url)
-);
+const repoRoot = fileURLToPath(new URL("../../..", import.meta.url));
+
+const knipCli = path.join(repoRoot, "node_modules/.bin/knip");
 
 const knipPreset = fileURLToPath(new URL("../src/knip.ts", import.meta.url));
 
@@ -25,6 +31,30 @@ const builtIndexTypes = fileURLToPath(
 const builtKnipTypes = fileURLToPath(
   new URL("../dist/knip.d.mts", import.meta.url)
 );
+
+const ensureBuiltArtifacts = (): void => {
+  if (
+    existsSync(builtIndex) &&
+    existsSync(builtKnip) &&
+    existsSync(builtIndexTypes) &&
+    existsSync(builtKnipTypes)
+  ) {
+    return;
+  }
+
+  const build = spawnSync(
+    "pnpm",
+    ["--filter", "@photon-hq/vp-config", "build"],
+    {
+      cwd: repoRoot,
+      encoding: "utf-8",
+    }
+  );
+
+  if (build.status !== 0) {
+    throw build.error ?? new Error(build.stderr || build.stdout);
+  }
+};
 
 interface JsonIssueGroup {
   file: string;
@@ -80,12 +110,19 @@ const runKnip = (
 
 describe(knip, () => {
   it("keeps the built Vite+ and Knip entrypoints decoupled", () => {
+    ensureBuiltArtifacts();
+
     const knipBundle = readFileSync(builtKnip, "utf-8");
     const indexBundle = readFileSync(builtIndex, "utf-8");
     const knipTypes = readFileSync(builtKnipTypes, "utf-8");
     const indexTypes = readFileSync(builtIndexTypes, "utf-8");
 
-    expect(knipBundle).not.toMatch(/\bimport\b|\brequire\b/);
+    const knipImports = [
+      ...knipBundle.matchAll(/from\s+["'](?<spec>[^"']+)["']/g),
+    ].map((match) => match.groups?.spec ?? "");
+
+    expect(knipImports.every((spec) => spec.startsWith("node:"))).toBe(true);
+    expect(knipBundle).not.toMatch(/vite-plus|ultracite/);
     expect(indexBundle).not.toMatch(/\bknip\b/);
     expect(knipTypes).not.toMatch(/vite-plus|ultracite|oxlint|oxfmt/);
     expect(indexTypes).not.toMatch(/\bknip\b/);
@@ -101,7 +138,7 @@ describe(knip, () => {
     const merged = knip(
       {
         ignorePatterns: ["vendor", "!keep.ts"],
-        packages: { "./packages/schema/": "lib", "packages/*": "lib" },
+        packages: { "./packages/cli/": "cli", "packages/*": "lib" },
         type: "service",
       },
       {
@@ -110,7 +147,12 @@ describe(knip, () => {
         ignoreIssues: { "**/gen/**": ["unlisted"] },
         workspaces: {
           "apps/fanout-webhook": { ignoreBinaries: ["kubectl"] },
+          "packages/cli": { ignoreBinaries: ["sh"] },
           "packages/schema": { ignoreDependencies: ["@bufbuild/protobuf"] },
+          "packages/strict-lib": {
+            ignoreDependencies: ["foo"],
+            includeEntryExports: true,
+          },
         },
       }
     );
@@ -127,19 +169,24 @@ describe(knip, () => {
       ".": { entry: ["rolldown.config.mjs"] },
       "apps/fanout-webhook": { ignoreBinaries: ["kubectl"] },
       "packages/*": { includeEntryExports: false },
+      "packages/cli": { ignoreBinaries: ["sh"], includeEntryExports: true },
       "packages/schema": {
         ignoreDependencies: ["@bufbuild/protobuf"],
         includeEntryExports: false,
       },
+      "packages/strict-lib": {
+        ignoreDependencies: ["foo"],
+        includeEntryExports: true,
+      },
     });
   });
 
-  it("handles Photon service conventions while catching dead files, exports and dependencies", () => {
+  it("handles Photon service conventions and Drizzle schemas without evaluating drizzle.config.ts", () => {
     const baseFiles = {
       "drizzle.config.ts":
-        'throw new Error("DATABASE_URL is required");\nexport default {};\n',
+        'throw new Error("DATABASE_URL is required");\nexport default { schema: "./src/schema.ts" };\n',
       "drizzle.offline.config.ts":
-        "export default { dialect: 'postgresql' };\n",
+        "export default { dialect: 'postgresql', schema: ['./src/db/schema'] };\n",
       "oxfmt.config.ts": "export default { semi: true };\n",
       "oxlint.config.ts": "export default {};\n",
       "package.json": JSON.stringify({
@@ -153,11 +200,13 @@ describe(knip, () => {
         "export const runApp = (): number => internalHelper();",
         "",
       ].join("\n"),
-      "src/events-index.ts": 'import { runApp } from "./app.ts";\nrunApp();\n',
+      "src/db/schema/outbox.ts": "export const outboxTable = { id: 1 };\n",
+      "src/events-index.ts": 'import { runApp } from "./app.ts";\nrunApp();',
       "src/gen/message_pb.ts":
         "export const UnusedGeneratedSchema = {};\nexport type UnusedGeneratedType = string;\n",
       "src/index.ts":
         'import { runApp } from "./app.ts";\nimport "./gen/message_pb.ts";\nrunApp();\n',
+      "src/schema.ts": "export const usersTable = { id: 1 };\n",
       "test/app.e2e.ts": 'import { runApp } from "../src/app.ts";\nrunApp();\n',
       "test/app.test.ts":
         'import { runApp } from "../src/app.ts";\nrunApp();\n',
@@ -220,7 +269,7 @@ describe(knip, () => {
     ]);
   });
 
-  it("applies includeEntryExports per workspace in a monorepo and honors ignorePatterns", () => {
+  it("preserves wildcard package types across exact workspace overrides and honors ignorePatterns", () => {
     const files = {
       "apps/api/package.json": JSON.stringify({
         name: "@fixture/api",
@@ -236,6 +285,7 @@ describe(knip, () => {
         type: "module",
       }),
       "packages/sdk/package.json": JSON.stringify({
+        dependencies: { "ignored-dep": "1.0.0" },
         exports: { ".": "./src/index.ts" },
         name: "@fixture/sdk",
         type: "module",
@@ -245,11 +295,19 @@ describe(knip, () => {
       "pnpm-workspace.yaml": "packages:\n  - apps/*\n  - packages/*\n",
     };
 
-    const res = runKnip(files, {
-      ignorePatterns: ["vendor"],
-      packages: { "apps/api": "service" },
-      type: "lib",
-    });
+    const res = runKnip(
+      files,
+      {
+        ignorePatterns: ["vendor"],
+        packages: { "packages/*": "lib" },
+        type: "service",
+      },
+      {
+        workspaces: {
+          "packages/sdk": { ignoreDependencies: ["ignored-dep"] },
+        },
+      }
+    );
 
     expect(res.status).toBe(1);
     expect(res.report.issues).toStrictEqual([

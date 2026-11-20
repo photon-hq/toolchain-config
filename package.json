@@ -4,12 +4,12 @@
   "type": "module",
   "scripts": {
     "build": "pnpm -r build",
-    "check": "pnpm build && pnpm lint && pnpm fmt:check && pnpm typecheck && pnpm knip && pnpm test",
+    "check": "pnpm build && pnpm lint && pnpm fmt:check && pnpm typecheck && pnpm knip && vitest run",
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",
     "knip": "knip",
     "lint": "oxlint",
-    "test": "vitest run",
+    "test": "pnpm build && vitest run",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
