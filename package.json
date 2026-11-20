@@ -4,15 +4,17 @@
   "type": "module",
   "scripts": {
     "build": "pnpm -r build",
-    "check": "pnpm build && pnpm lint && pnpm fmt:check && pnpm typecheck && pnpm test",
+    "check": "pnpm build && pnpm lint && pnpm fmt:check && pnpm typecheck && pnpm knip && pnpm test",
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",
+    "knip": "knip",
     "lint": "oxlint",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
     "@types/node": "^24.19.2",
+    "knip": "6.46.1",
     "oxfmt": "0.79.0",
     "oxlint": "1.94.0",
     "oxlint-tsgolint": "7.0.2007",

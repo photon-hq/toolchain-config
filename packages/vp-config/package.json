@@ -1,7 +1,7 @@
 {
   "name": "@photon-hq/vp-config",
   "version": "0.1.0",
-  "description": "Photon's lint and format config for Vite+",
+  "description": "Photon's lint, format and Knip config for Vite+",
   "license": "UNLICENSED",
   "repository": {
     "type": "git",
@@ -18,13 +18,17 @@
       "types": "./dist/index.d.mts",
       "default": "./dist/index.mjs"
     },
+    "./knip": {
+      "types": "./dist/knip.d.mts",
+      "default": "./dist/knip.mjs"
+    },
     "./package.json": "./package.json"
   },
   "publishConfig": {
     "registry": "https://npm.pkg.github.com"
   },
   "scripts": {
-    "build": "tsdown src/index.ts --dts --platform node"
+    "build": "tsdown src/index.ts src/knip.ts --dts --platform node"
   },
   "dependencies": {
     "@eslint-community/eslint-plugin-eslint-comments": "4.8.1",
@@ -39,7 +43,16 @@
     "oxlint-flat-config": "0.4.0",
     "ultracite": "8.2.1"
   },
+  "devDependencies": {
+    "knip": "6.46.1"
+  },
   "peerDependencies": {
+    "knip": "^6.0.0",
     "vite-plus": "1.7.0"
+  },
+  "peerDependenciesMeta": {
+    "knip": {
+      "optional": true
+    }
   }
 }

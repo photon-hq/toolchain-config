@@ -1,6 +1,6 @@
 # toolchain-config
 
-`@photon-hq/vp-config` is the only shared config package. It configures Vite+ with Ultracite 8.2.1's Oxlint rules, Photon's project types and file roles, and Ultracite's Oxfmt preset with Biome-style import sorting. The lint and format presets are internal modules, not separate installs or subpath exports.
+`@photon-hq/vp-config` is the only shared config package. Its root entrypoint configures Vite+ with Ultracite 8.2.1's Oxlint rules, Photon's project types and file roles, and Ultracite's Oxfmt preset with Biome-style import sorting; `@photon-hq/vp-config/knip` configures [Knip](https://knip.dev/) with the same project types without loading Vite+ or Oxlint. The lint and format presets stay internal modules, not separate installs or subpath exports.
 
 ## Use
 
@@ -70,12 +70,38 @@ The rules decide which files to check; they are not limited to test files. For e
 
 `photon/anti-slop` enables the [15 generic rules listed in the preset](packages/vp-config/src/lint.ts). The plugin omits `no-array-filter-map`, `no-module-mocking`, `no-shape-in-symbol-names`, and all Effect rules. For example, both `{ ...(ok ? { value } : {}) }` and `{ ...(ok ? {} : { value }) }` are errors. There is no autofix: setting `value` to `undefined` still creates an own property.
 
+## Knip
+
+Install `knip` alongside `@photon-hq/vp-config` when the repository checks for unused files, exports and dependencies (`knip` is an optional peer dependency, so projects that only run `vp lint` and `vp fmt` do not need it):
+
+```sh
+pnpm add -D /tmp/photon-hq-vp-config-0.1.0.tgz vite-plus@1.7.0 knip@6.46.1
+```
+
+`knip.ts` takes the same `type`, `packages` and `ignorePatterns` options as `photon()`, plus an optional native Knip configuration object merged on top for repository-local deviations:
+
+```ts
+// knip.ts
+import { knip } from "@photon-hq/vp-config/knip";
+
+export default knip(
+  { type: "service", packages: { "packages/*": "lib" } },
+  {
+    workspaces: {
+      "apps/fanout-webhook": { ignoreBinaries: ["kubectl"] },
+    },
+  }
+);
+```
+
+The preset turns on `ignoreExportsUsedInFile`, sets `includeEntryExports` from each workspace's project type (`true` for `service`, `cli` and `web`; `false` for `lib`), recognizes Photon's toolchain configs (`vite.config.ts`, `oxlint.config.ts`, `oxfmt.config.ts`), `vitest.*.config.ts`, offline and online `drizzle*.config.ts`, `src/*-index.ts` / `src/bin.ts`, `scripts/**`, `bin/**` and `*.e2e.ts`, and suppresses dead-code findings inside generated files (`**/gen/**`, `**/generated/**`, `**/__generated__/**`, `*.gen.*`, `*.generated.*`) while still checking their external imports.
+
 ## Options
 
-- `type`: `service`, `lib`, `cli` or `web`. `service` allows several classes per file, and `process.exit` in `src/index`, `src/main` and `src/server`. `cli` allows `process.exit` anywhere. Every type allows it in `scripts/` and `bin/`.
-- `packages`: a type per monorepo directory, when it differs from `type`.
+- `type`: `service`, `lib`, `cli` or `web`. `service` allows several classes per file, and `process.exit` in `src/index`, `src/main` and `src/server`. `cli` allows `process.exit` anywhere. Every type allows it in `scripts/` and `bin/`. In `knip()`, `service`, `cli` and `web` check entry exports and `lib` keeps package `exports` as public API.
+- `packages`: a type per monorepo directory (or workspace glob in `knip()`), when it differs from `type`.
 - `ignorePatterns`: globs to ignore on top of the shared list. A pattern without `/`, like `vendor`, matches at any depth.
-- `typeAware`: type-aware rules, on by default.
+- `typeAware`: type-aware rules in `photon()`, on by default.
 
 ## Type-aware lint and type check
 
@@ -109,6 +135,6 @@ It rewrites only files git tracks, and it skips tracked files that are deleted f
 
 ## Develop
 
-`pnpm install`, then `pnpm check` builds, lints, formats, type-checks and tests.
+`pnpm install`, then `pnpm check` builds, lints, formats, type-checks, runs Knip and tests.
 
 The private anti-slop bundle is built from [dmmulroy/anti-slop at `13909c9`](https://github.com/dmmulroy/anti-slop/tree/13909c9e07590f5a85d93c62712259fe14a883f7); it includes the upstream readable-spacing adaptation of ESLint Stylistic's padding rule. To reproduce it, run `bash scripts/vendor-anti-slop.sh /path/to/anti-slop` with that commit available locally. The script uses the repository's locked bundler and copies both MIT notices. Consumers need neither the installer nor the upstream checkout.

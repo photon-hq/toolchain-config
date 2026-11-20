@@ -7,8 +7,9 @@ import type { ConfigInput, FlatConfigItem } from "oxlint-flat-config";
 import ultraciteCore from "ultracite/oxlint/core";
 import ultraciteReact from "ultracite/oxlint/react";
 import ultraciteVitest from "ultracite/oxlint/vitest";
+import type { ProjectType } from "./types.ts";
 
-export type ProjectType = "cli" | "lib" | "service" | "web";
+export type { ProjectType } from "./types.ts";
 
 export interface PhotonOptions {
   /** What the repository, or its root package, builds. */
