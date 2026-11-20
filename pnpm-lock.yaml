@@ -205,6 +205,9 @@ importers:
       '@interfere/landmines':
         specifier: 0.1.0
         version: 0.1.0(oxlint@1.94.0(oxlint-tsgolint@7.0.2007)(vite-plus@1.7.0(@types/node@24.19.2)(@vitest/ui@5.1.0)(oxlint-tsgolint@7.0.2007)(typescript@7.0.2)(yaml@2.9.1)))
+      '@microsoft/tsdoc':
+        specifier: 0.17.1
+        version: 0.17.1
       '@oxlint-flat-config/composer':
         specifier: 0.3.1
         version: 0.3.1(oxlint-flat-config@0.4.0(oxlint@1.94.0(oxlint-tsgolint@7.0.2007)(vite-plus@1.7.0(@types/node@24.19.2)(@vitest/ui@5.1.0)(oxlint-tsgolint@7.0.2007)(typescript@7.0.2)(yaml@2.9.1)))(vite-plus@1.7.0(@types/node@24.19.2)(@vitest/ui@5.1.0)(oxlint-tsgolint@7.0.2007)(typescript@7.0.2)(yaml@2.9.1)))(oxlint@1.94.0(oxlint-tsgolint@7.0.2007)(vite-plus@1.7.0(@types/node@24.19.2)(@vitest/ui@5.1.0)(oxlint-tsgolint@7.0.2007)(typescript@7.0.2)(yaml@2.9.1)))(vite-plus@1.7.0(@types/node@24.19.2)(@vitest/ui@5.1.0)(oxlint-tsgolint@7.0.2007)(typescript@7.0.2)(yaml@2.9.1))
@@ -398,6 +401,9 @@ packages:
 
   '@keyv/serialize@1.1.1':
     resolution: {integrity: sha512-dXn3FZhPv0US+7dtJsIi2R+c7qWYiReoEh5zUntWCf4oSpMNib8FDhSoed6m3QyZdx5hK7iLFkYk3rNxwt8vTA==}
+
+  '@microsoft/tsdoc@0.17.1':
+    resolution: {integrity: sha512-VHyYyyoH63jFoO3shpw9Zfijk5v/9p/VrClW35z0/q6ooK7sSmxpzOkS4iZPxs3vO4XtBW4H38HRAKkAMIK7DA==}
 
   '@napi-rs/wasm-runtime@1.2.6':
     resolution: {integrity: sha512-mRyDmEw9/fCDXCGfL1sbgIw/GUK0PVxRW4YwgPN61F3LQ+fSyoBFarJVzgGyhF6kRzEQZ0FejDqm4WLXSeqQmw==}
@@ -2976,6 +2982,8 @@ snapshots:
       keyv: 5.6.0
 
   '@keyv/serialize@1.1.1': {}
+
+  '@microsoft/tsdoc@0.17.1': {}
 
   '@napi-rs/wasm-runtime@1.2.6(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.2)':
     dependencies:

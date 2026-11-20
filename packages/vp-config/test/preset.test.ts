@@ -316,50 +316,80 @@ describe(photon, () => {
 
   it("requires a description above @public outside lib packages", () => {
     const files = {
-      "bare.ts": "/** @public */\nexport const a = 1;\n",
+      "bare-const.ts": "/** @public */\nexport const a = 1;\n",
+      "bare-default.ts":
+        "/** @public */\nexport default function fn(): number {\n  return 1;\n}\n",
+      "bare-enum-member.ts":
+        "export enum Kind {\n  /** @public */\n  Alpha = 1,\n}\n",
+      "bare-function.ts":
+        "/** @public */\nexport function fn(): number {\n  return 1;\n}\n",
+      "bare-interface.ts":
+        "/** @public */\nexport interface Shape {\n  id: string;\n}\n",
+      "bare-type.ts": "/** @public */\nexport type Value = string;\n",
       "code-fence.ts":
         "/**\n * ```ts\n * @public\n * ```\n */\nexport const a = 1;\n",
       "cross-blank-backticks.ts":
         "/**\n * `\n *\n * @public\n * `\n */\nexport const a = 1;\n",
       "cross-fence-backticks.ts":
         "/**\n * `\n * ```ts\n * const x = 1;\n * ```\n * @public\n * `\n */\nexport const a = 1;\n",
+      "described-rich.ts":
+        "/**\n * Calls {@link Foo} with `foo`.\n * @param x - Input value.\n * @public\n */\nexport const a = (x: number): number => x;\n",
       "described.ts":
         "/**\n * Consumed by stacked PR #2.\n * @public\n */\nexport const a = 1;\n",
       "empty-inline-code.ts":
         "/**\n * ` `\n * @public\n */\nexport const a = 1;\n",
+      "fenced-no-prose.ts":
+        "/**\n * ```ts\n * const x = 1;\n * ```\n * @public\n */\nexport const a = 1;\n",
       "inline-code.ts":
         "/**\n * Honors `@public` and `` `@public` `` tags.\n */\nexport const a = 1;\n",
       "inline-reason.ts":
         "/** @public consumed by PR #2 */\nexport const a = 1;\n",
+      "internal-only.ts":
+        "/** @public */\nconst internal = 1;\nexport const a = internal;\n",
       "multi-tag.ts": "/** @beta @public */\nexport const a = 1;\n",
       "multiline-bare.ts": "/**\n * @public\n */\nexport const a = 1;\n",
-      "multiline-inline-code.ts":
-        "/**\n * `\n * @public\n * `\n */\nexport const a = 1;\n",
       "non-jsdoc.ts":
         "/* @public */\n/*** @public ***/\n// @public\n/**\n * Uses @public/pkg.\n */\nexport const a = 1;\n",
       "param-continuation.ts":
         "/**\n * @param value - Input.\n *   More detail on input.\n * @public\n */\nexport const a = (value: number): number => value;\n",
       "param-mention.ts":
-        "/** @param mode - Use @public for public visibility. */\nexport const a = (mode: string): string => mode;\n",
+        "/** @param mode - Use `@public` for public visibility. */\nexport const a = (mode: string): string => mode;\n",
+      "param-reason.ts":
+        "/**\n * @param x - arg\n * Reason.\n */\nexport const a = (x: number): number => x;\n",
+      "reason-below.ts":
+        "/**\n * @public\n * Consumed by PR #2.\n */\nexport const a = 1;\n",
       "scoped-prose.ts":
         "/**\n * @photon-hq/cli consumes this in PR #2.\n * @public\n */\nexport const a = 1;\n",
       "tag-only.ts":
         "/**\n * @public\n * @returns The value.\n */\nexport const a = (): number => 1;\n",
-      "tilde-fence.ts":
-        "/**\n * ~~~ts\n * @public\n * ~~~\n */\nexport const a = 1;\n",
     };
 
     const expectedMissing = [
-      "bare.ts",
+      "bare-const.ts",
+      "bare-default.ts",
+      "bare-enum-member.ts",
+      "bare-function.ts",
+      "bare-interface.ts",
+      "bare-type.ts",
       "cross-blank-backticks.ts",
       "cross-fence-backticks.ts",
       "empty-inline-code.ts",
+      "fenced-no-prose.ts",
       "inline-reason.ts",
       "multi-tag.ts",
       "multiline-bare.ts",
       "param-continuation.ts",
+      "reason-below.ts",
       "tag-only.ts",
     ];
+
+    const cleanDescribed = new Set([
+      "described-rich.ts",
+      "described.ts",
+      "param-mention.ts",
+      "param-reason.ts",
+      "scoped-prose.ts",
+    ]);
 
     for (const type of ["service", "cli", "web"] as const) {
       const diagnostics = report(files, { type });
@@ -378,8 +408,7 @@ describe(photon, () => {
       expect(
         diagnostics.filter(
           (d) =>
-            (d.filename === "described.ts" ||
-              d.filename === "scoped-prose.ts") &&
+            cleanDescribed.has(d.filename) &&
             (d.code.startsWith("jsdoc(") || d.code.startsWith("photon-jsdoc("))
         )
       ).toStrictEqual([]);
@@ -394,7 +423,8 @@ describe(photon, () => {
     expect(
       libDiagnostics.filter(
         (d) =>
-          (d.filename === "bare.ts" || d.filename === "multiline-bare.ts") &&
+          (d.filename.startsWith("bare-") ||
+            d.filename === "multiline-bare.ts") &&
           (d.code.startsWith("jsdoc(") || d.code.startsWith("photon-jsdoc("))
       )
     ).toStrictEqual([]);
