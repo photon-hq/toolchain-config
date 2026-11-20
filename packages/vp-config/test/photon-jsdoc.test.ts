@@ -138,6 +138,8 @@ ruleTester.run("require-public-description", requirePublicDescriptionRule, {
     "/** @public */\ntype InternalType = string;",
     "/** @public */\ninterface InternalShape { id: string; }",
     "enum InternalEnum {\n  /** @public */\n  Alpha = 1,\n}",
+    "enum Kind {\n  /** @public */\n  Alpha = 1,\n}\nexport namespace API {\n  export enum Kind {\n    Beta = 1,\n  }\n}",
+    "namespace InternalNS {\n  /** @public */\n  export const hidden = 1;\n}",
     "/** @public */\n\n/** Documented export without public tag. */\nexport const a = 1;",
     "/* @public */\n/*** @public ***/\n// @public\nexport const a = 1;",
     "/**\n * Reason above.\n * @public\n */\nexport const a = 1;",
