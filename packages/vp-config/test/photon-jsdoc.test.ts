@@ -130,6 +130,11 @@ ruleTester.run("require-public-description", requirePublicDescriptionRule, {
       errors: [{ line: 2, messageId: "missingDescription" }],
       name: "bare @public on member of re-exported enum",
     },
+    {
+      code: "namespace API {\n  /** @public */\n  export const value = 1;\n}\nexport { API };",
+      errors: [{ line: 2, messageId: "missingDescription" }],
+      name: "bare @public inside namespace exported via specifier",
+    },
   ],
   valid: [
     "export const plain = 1;",

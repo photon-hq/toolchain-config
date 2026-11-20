@@ -20,26 +20,85 @@ const isJsdocBlock = (comment: Comment): boolean =>
   comment.value.startsWith("*") &&
   !comment.value.startsWith("**");
 
-const isExportedScope = (scope: ESTree.Node): boolean => {
-  let current: ESTree.Node | null = scope;
+const getModuleRootName = (
+  id: ESTree.TSModuleDeclaration["id"]
+): string | undefined => {
+  let current: ESTree.TSModuleDeclaration["id"] | ESTree.TSTypeName = id;
 
-  while (current !== null) {
-    if (current.type === "Program") {
-      return true;
-    }
+  while (current.type === "TSQualifiedName") {
+    current = current.left;
+  }
 
-    if (
-      current.type === "TSModuleDeclaration" &&
-      current.parent.type !== "ExportNamedDeclaration" &&
-      current.parent.type !== "TSModuleDeclaration"
-    ) {
+  return current.type === "Identifier" ? current.name : undefined;
+};
+
+const isScopeExported = (
+  scope: ESTree.Node,
+  exportedNames: ReadonlySet<string>
+): boolean => {
+  let current: ESTree.Node = scope;
+
+  while (current.type !== "Program") {
+    if (current.type === "TSEnumBody") {
+      const enumDecl = current.parent;
+
+      if (enumDecl.type !== "TSEnumDeclaration") {
+        return false;
+      }
+
+      if (enumDecl.parent.type === "ExportNamedDeclaration") {
+        current = enumDecl.parent.parent;
+        continue;
+      }
+
+      if (
+        (enumDecl.parent.type === "Program" ||
+          enumDecl.parent.type === "TSModuleBlock") &&
+        exportedNames.has(`${enumDecl.parent.start}:${enumDecl.id.name}`)
+      ) {
+        current = enumDecl.parent;
+        continue;
+      }
+
       return false;
     }
 
-    current = current.parent;
+    if (current.type === "TSModuleBlock") {
+      const modDecl = current.parent;
+
+      if (modDecl.type !== "TSModuleDeclaration") {
+        return false;
+      }
+
+      if (modDecl.global || modDecl.id.type === "Literal") {
+        current = modDecl.parent;
+        continue;
+      }
+
+      if (modDecl.parent.type === "ExportNamedDeclaration") {
+        current = modDecl.parent.parent;
+        continue;
+      }
+
+      const rootName = getModuleRootName(modDecl.id);
+
+      if (
+        rootName !== undefined &&
+        (modDecl.parent.type === "Program" ||
+          modDecl.parent.type === "TSModuleBlock") &&
+        exportedNames.has(`${modDecl.parent.start}:${rootName}`)
+      ) {
+        current = modDecl.parent;
+        continue;
+      }
+
+      return false;
+    }
+
+    return false;
   }
 
-  return false;
+  return true;
 };
 
 const getNodeEndOffset = (root: DocNode): number | undefined => {
@@ -160,7 +219,7 @@ export const requirePublicDescriptionRule: Rule = defineRule({
   createOnce(context) {
     const checkedStarts = new Set<number>();
     const exportedNames = new Set<string>();
-    const localEnums = new Map<string, ESTree.TSEnumDeclaration[]>();
+    const pending: (readonly [ESTree.Node, readonly Comment[]])[] = [];
 
     const checkAttachedJsdoc = (comments: readonly Comment[]): void => {
       const comment = comments.findLast(isJsdocBlock);
@@ -179,127 +238,98 @@ export const requirePublicDescriptionRule: Rule = defineRule({
       }
     };
 
-    const checkEnumMembers = (enumDecl: ESTree.TSEnumDeclaration): void => {
-      for (const member of enumDecl.body.members) {
-        checkAttachedJsdoc(context.sourceCode.getCommentsBefore(member));
+    const queue = (scope: ESTree.Node, comments: readonly Comment[]): void => {
+      if (comments.length > 0) {
+        pending.push([scope, comments]);
       }
     };
 
-    const markExportedName = (scope: ESTree.Node, name: string): void => {
-      const key = `${scope.start}:${name}`;
-      exportedNames.add(key);
-      const enums = localEnums.get(key);
-
-      if (enums !== undefined) {
-        for (const enumDecl of enums) {
-          checkEnumMembers(enumDecl);
-        }
-      }
+    const recordExportedName = (scope: ESTree.Node, name: string): void => {
+      exportedNames.add(`${scope.start}:${name}`);
     };
 
-    const checkClassDecorators = (
+    const queueClassDecorators = (
+      scope: ESTree.Node,
       decorators: readonly ESTree.Decorator[]
     ): void => {
       for (const decorator of decorators) {
-        checkAttachedJsdoc(context.sourceCode.getCommentsBefore(decorator));
-        checkAttachedJsdoc(context.sourceCode.getCommentsAfter(decorator));
+        queue(scope, context.sourceCode.getCommentsBefore(decorator));
+        queue(scope, context.sourceCode.getCommentsAfter(decorator));
       }
     };
 
     return {
       ExportAllDeclaration(node) {
-        if (!isExportedScope(node.parent)) {
-          return;
-        }
-
-        checkAttachedJsdoc(context.sourceCode.getCommentsBefore(node));
+        queue(node.parent, context.sourceCode.getCommentsBefore(node));
       },
       ExportDefaultDeclaration(node) {
-        if (!isExportedScope(node.parent)) {
-          return;
-        }
-
         const { sourceCode } = context;
-        checkAttachedJsdoc(sourceCode.getCommentsBefore(node));
-        checkAttachedJsdoc(sourceCode.getCommentsBefore(node.declaration));
+        queue(node.parent, sourceCode.getCommentsBefore(node));
+        queue(node.parent, sourceCode.getCommentsBefore(node.declaration));
 
         if (
           node.declaration.type === "ClassDeclaration" ||
           node.declaration.type === "ClassExpression"
         ) {
-          checkClassDecorators(node.declaration.decorators);
+          queueClassDecorators(node.parent, node.declaration.decorators);
         } else if (node.declaration.type === "Identifier") {
-          markExportedName(node.parent, node.declaration.name);
+          recordExportedName(node.parent, node.declaration.name);
         }
       },
       ExportNamedDeclaration(node) {
-        if (!isExportedScope(node.parent)) {
-          return;
-        }
-
         const { sourceCode } = context;
-        checkAttachedJsdoc(sourceCode.getCommentsBefore(node));
+        queue(node.parent, sourceCode.getCommentsBefore(node));
 
         if (node.declaration !== null) {
-          checkAttachedJsdoc(sourceCode.getCommentsBefore(node.declaration));
+          queue(node.parent, sourceCode.getCommentsBefore(node.declaration));
 
           if (node.declaration.type === "VariableDeclaration") {
             for (const declarator of node.declaration.declarations) {
-              checkAttachedJsdoc(sourceCode.getCommentsBefore(declarator));
+              queue(node.parent, sourceCode.getCommentsBefore(declarator));
             }
           } else if (node.declaration.type === "ClassDeclaration") {
-            checkClassDecorators(node.declaration.decorators);
+            queueClassDecorators(node.parent, node.declaration.decorators);
           } else if (node.declaration.type === "TSEnumDeclaration") {
-            checkEnumMembers(node.declaration);
-            markExportedName(node.parent, node.declaration.id.name);
+            recordExportedName(node.parent, node.declaration.id.name);
+          } else if (
+            node.declaration.type === "TSModuleDeclaration" &&
+            !node.declaration.global
+          ) {
+            const rootName = getModuleRootName(node.declaration.id);
+
+            if (rootName !== undefined) {
+              recordExportedName(node.parent, rootName);
+            }
           }
         }
 
         for (const specifier of node.specifiers) {
-          checkAttachedJsdoc(sourceCode.getCommentsBefore(specifier));
+          queue(node.parent, sourceCode.getCommentsBefore(specifier));
 
           if (node.source === null && specifier.local.type === "Identifier") {
-            markExportedName(node.parent, specifier.local.name);
+            recordExportedName(node.parent, specifier.local.name);
           }
         }
       },
-      TSEnumDeclaration(node) {
-        if (
-          (node.parent.type !== "Program" &&
-            node.parent.type !== "TSModuleBlock") ||
-          !isExportedScope(node.parent)
-        ) {
-          return;
-        }
-
-        const key = `${node.parent.start}:${node.id.name}`;
-
-        if (exportedNames.has(key)) {
-          checkEnumMembers(node);
-
-          return;
-        }
-
-        const existing = localEnums.get(key);
-
-        if (existing === undefined) {
-          localEnums.set(key, [node]);
-        } else {
-          existing.push(node);
-        }
+      TSEnumMember(node) {
+        queue(node.parent, context.sourceCode.getCommentsBefore(node));
       },
       TSExportAssignment(node) {
-        if (!isExportedScope(node.parent)) {
-          return;
-        }
-
-        checkAttachedJsdoc(context.sourceCode.getCommentsBefore(node));
-        checkAttachedJsdoc(
+        queue(node.parent, context.sourceCode.getCommentsBefore(node));
+        queue(
+          node.parent,
           context.sourceCode.getCommentsBefore(node.expression)
         );
 
         if (node.expression.type === "Identifier") {
-          markExportedName(node.parent, node.expression.name);
+          recordExportedName(node.parent, node.expression.name);
+        }
+      },
+      after() {
+        for (const [scope, comments] of pending) {
+          if (isScopeExported(scope, exportedNames)) {
+            checkAttachedJsdoc(comments);
+          }
         }
       },
       before() {
@@ -309,7 +339,7 @@ export const requirePublicDescriptionRule: Rule = defineRule({
 
         checkedStarts.clear();
         exportedNames.clear();
-        localEnums.clear();
+        pending.length = 0;
 
         return true;
       },
