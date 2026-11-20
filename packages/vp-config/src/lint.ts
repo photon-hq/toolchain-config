@@ -348,7 +348,13 @@ export const photonConfigs = (options: PhotonOptions): FlatConfigItem[] => [
     ],
     "photon/ignores"
   ),
-  { name: "photon/options", options: { typeAware: options.typeAware ?? true } },
+  {
+    name: "photon/options",
+    options: {
+      typeAware: options.typeAware ?? true,
+      reportUnusedDisableDirectives: "error",
+    },
+  },
   ...sharedConfigs,
   ...typeConfigs(options.type),
   // Outer packages first, so a nested package's own type wins inside it.
