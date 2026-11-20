@@ -89,16 +89,20 @@ interface Diagnostic {
 const report = (backend: string, files: Record<string, string>) => {
   const options = JSON.stringify({
     type: "service",
-    packages: { "packages/schema": "lib" },
+    packages: {
+      "packages/schema": "lib",
+      "packages/cli": "cli",
+      "packages/web": "web",
+    },
   });
 
+  const vite = backend === "Vite+";
+  rmSync(path.join(dir, vite ? "oxlint.config.ts" : "vite.config.ts"), {
+    force: true,
+  });
   write(
-    "vite.config.ts",
-    `import { photon } from "@photon-hq/vp-config";\nexport default photon(${options});\n`
-  );
-  write(
-    "oxlint.config.ts",
-    `import { photon } from ${JSON.stringify(adapter)};\nexport default photon(${options});\n`
+    vite ? "vite.config.ts" : "oxlint.config.ts",
+    `import { photon } from ${JSON.stringify(vite ? "@photon-hq/vp-config" : adapter)};\nexport default photon(${options});\n`
   );
 
   for (const [name, contents] of Object.entries(files)) {
@@ -131,6 +135,78 @@ declare const worker: { value: number; method(): number };
 `;
 
 describe.each(["Vite+", "standalone"])("%s type-aware consumer", (backend) => {
+  it("rejects stale directives but retains valid syntax and type-aware suppressions", () => {
+    const files: Record<string, string> = {};
+    const stale: string[] = [];
+    const valid: string[] = [];
+
+    for (const prefix of ["oxlint", "eslint"] as const) {
+      for (const form of ["next-line", "line", "block"]) {
+        for (const typed of [false, true]) {
+          const rule = typed
+            ? "typescript/no-floating-promises"
+            : "no-debugger";
+
+          const statement = typed ? "load();" : "debugger;";
+
+          for (const used of [false, true]) {
+            const scope = {
+              "oxlint-false": "src",
+              "oxlint-true": "packages/schema/src",
+              "eslint-false": "packages/cli/src",
+              "eslint-true": "packages/web/src",
+            }[`${prefix}-${typed}`];
+
+            const name = `${scope}/${prefix}-${form}-${typed}-${used}.ts`;
+            const code = used ? statement : "export const value = 1;";
+            const reason = " -- intentional regression fixture";
+
+            const directive = {
+              block: `/* ${prefix}-disable ${rule}${reason} */\n${code}\n/* ${prefix}-enable ${rule} */`,
+              line: `${code} // ${prefix}-disable-line ${rule}${reason}`,
+              "next-line": `// ${prefix}-disable-next-line ${rule}${reason}\n${code}`,
+            }[form];
+
+            files[name] = `${typed ? declarations : ""}${directive}\n`;
+            (used ? valid : stale).push(name);
+          }
+        }
+      }
+    }
+
+    files["src/exception.test.ts"] =
+      `${declarations}// oxlint-disable-next-line typescript/unbound-method -- already exempt in tests\nexport const detached = worker.method;\n`;
+    stale.push("src/exception.test.ts");
+    files["src/debugger.ts"] = "debugger;\n";
+    const { status, diagnostics } = report(backend, files);
+
+    const unused = diagnostics.filter(
+      (d) =>
+        d.message.startsWith("Unused oxlint-disable directive") ||
+        d.message.startsWith("Unused eslint-disable directive")
+    );
+
+    expect(status).toBe(1);
+    expect(diagnostics).toContainEqual(
+      expect.objectContaining({
+        filename: "src/debugger.ts",
+        code: "eslint(no-debugger)",
+        severity: "error",
+      })
+    );
+    expect(unused.map((d) => d.filename).toSorted()).toEqual(stale.toSorted());
+    expect(unused.every((d) => d.severity === "error")).toBe(true);
+    expect(
+      diagnostics.filter(
+        (d) =>
+          valid.includes(d.filename) &&
+          ["eslint(no-debugger)", "typescript(no-floating-promises)"].includes(
+            d.code
+          )
+      )
+    ).toEqual([]);
+  });
+
   it("catches promises and detached methods while preserving test exceptions", () => {
     const bad = `${declarations}load();\nonEvent(async () => { await load(); });\nexport const detached = worker.method;\n`;
     const good = `${declarations}await load();\nonEvent(() => { void load(); });\nexport const bound = () => worker.method();\n`;
@@ -156,8 +232,8 @@ describe.each(["Vite+", "standalone"])("%s type-aware consumer", (backend) => {
     }
 
     expect(status).toBe(1);
-    expect(rules("src/good.ts")).not.toEqual(
-      expect.arrayContaining(["typescript(no-floating-promises)"])
+    expect(rules("src/good.ts")).not.toContain(
+      "typescript(no-floating-promises)"
     );
     expect(rules("src/good.ts")).not.toContain(
       "typescript(no-misused-promises)"

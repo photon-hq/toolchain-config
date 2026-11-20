@@ -99,6 +99,8 @@ Photon uses tsgo, the TypeScript 7 native compiler, wherever we choose the tool:
 
 ## Move off Biome
 
+Unused `oxlint-disable` and supported `eslint-disable` directives are errors, including block, same-line and next-line forms. An upgrade can fail lint when a rule no longer reports a problem or a file role already turns it off. Remove only the obsolete directive (or obsolete rule from a multi-rule directive); keep valid suppressions and their reasons. Check with the same type-aware mode as CI: syntax-only lint can make a needed type-aware suppression look unused. Do not disable type-aware lint or compiler checks to get a passing migration.
+
 `packages/biome-ignore-codemod` rewrites `biome-ignore` comments in git-tracked files to `oxlint-disable` comments and keeps the reason. Then it runs Oxlint and drops the directives that suppress nothing, for example for rules this preset turns off. It is a private workspace package and is not published, so run it from a checkout of this repository. Run it in the repository you migrate, through `pnpm exec` so it finds that repository's `oxlint`. Node 22.18 or later runs the TypeScript source directly.
 
 ```sh
@@ -120,5 +122,7 @@ It rewrites only files git tracks, and it skips tracked files that are deleted f
 ## Develop
 
 `pnpm install`, then `pnpm check` builds, lints, formats, type-checks and tests.
+
+The type-aware regression suite packs the public entry and installs it with Vite+ 1.7.0 once in an isolated temporary consumer. It checks real diagnostics through `vp lint` and the internal standalone Oxlint adapter, including clean controls, test exceptions and unused suppressions. Run it alone after building with `pnpm exec vitest run packages/vp-config/test/type-aware.test.ts`.
 
 The private anti-slop bundle is built from [dmmulroy/anti-slop at `13909c9`](https://github.com/dmmulroy/anti-slop/tree/13909c9e07590f5a85d93c62712259fe14a883f7); it includes the upstream readable-spacing adaptation of ESLint Stylistic's padding rule. To reproduce it, run `bash scripts/vendor-anti-slop.sh /path/to/anti-slop` with that commit available locally. The script uses the repository's locked bundler and copies both MIT notices. Consumers need neither the installer nor the upstream checkout.
