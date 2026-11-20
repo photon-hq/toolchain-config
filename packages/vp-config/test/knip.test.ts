@@ -141,6 +141,7 @@ describe(knip, () => {
         packages: {
           "./packages/cli/": "cli",
           "packages/**": "lib",
+          "packages/?dk": "lib",
           "packages/exact-lib": "lib",
         },
         type: "service",
@@ -154,6 +155,7 @@ describe(knip, () => {
           "packages/*": { ignoreDependencies: ["shared-ignored"] },
           "packages/cli": { ignoreBinaries: ["sh"] },
           "packages/group/sdk": { ignoreDependencies: ["@bufbuild/protobuf"] },
+          "packages/sdk": { ignoreDependencies: ["zod"] },
           "packages/strict-lib": {
             ignoreDependencies: ["foo"],
             includeEntryExports: true,
@@ -180,6 +182,10 @@ describe(knip, () => {
         includeEntryExports: false,
       },
       "packages/**": { includeEntryExports: false },
+      "packages/?dk": {
+        ignoreDependencies: ["shared-ignored"],
+        includeEntryExports: false,
+      },
       "packages/cli": {
         ignoreBinaries: ["sh"],
         ignoreDependencies: ["shared-ignored"],
@@ -191,6 +197,10 @@ describe(knip, () => {
       },
       "packages/group/sdk": {
         ignoreDependencies: ["@bufbuild/protobuf"],
+        includeEntryExports: false,
+      },
+      "packages/sdk": {
+        ignoreDependencies: ["zod"],
         includeEntryExports: false,
       },
       "packages/strict-lib": {
@@ -315,13 +325,29 @@ describe(knip, () => {
         private: true,
         type: "module",
       }),
+      "packages/cdk/package.json": JSON.stringify({
+        dependencies: { zod: "1.0.0" },
+        exports: { ".": "./src/index.ts" },
+        name: "@fixture/cdk",
+        type: "module",
+      }),
+      "packages/cdk/src/index.ts":
+        "export const cdkPublic = (): number => 3;\n",
       "packages/group/sdk/package.json": JSON.stringify({
         dependencies: { "ignored-dep": "1.0.0" },
+        exports: { ".": "./src/index.ts" },
+        name: "@fixture/group-sdk",
+        type: "module",
+      }),
+      "packages/group/sdk/src/index.ts":
+        "export const groupPublic = (): number => 4;\n",
+      "packages/sdk/package.json": JSON.stringify({
+        dependencies: { zod: "1.0.0" },
         exports: { ".": "./src/index.ts" },
         name: "@fixture/sdk",
         type: "module",
       }),
-      "packages/group/sdk/src/index.ts":
+      "packages/sdk/src/index.ts":
         "export const shared = (): number => 1;\nexport const publicSdkExport = (): number => 2;\n",
       "pnpm-workspace.yaml": "packages:\n  - apps/*\n  - packages/**\n",
     };
@@ -330,13 +356,14 @@ describe(knip, () => {
       files,
       {
         ignorePatterns: ["vendor"],
-        packages: { "packages/**": "lib" },
+        packages: { "packages/**": "lib", "packages/?dk": "lib" },
         type: "service",
       },
       {
         drizzle: false,
         workspaces: {
           "packages/group/sdk": { ignoreDependencies: ["ignored-dep"] },
+          "packages/sdk": { ignoreDependencies: ["zod"] },
         },
       }
     );
@@ -350,6 +377,10 @@ describe(knip, () => {
       expect.objectContaining({
         file: "apps/api/src/only-drizzle.ts",
         files: expect.arrayContaining([expect.anything()]),
+      }),
+      expect.objectContaining({
+        dependencies: [expect.objectContaining({ name: "zod" })],
+        file: "packages/cdk/package.json",
       }),
       expect.objectContaining({
         exports: [expect.objectContaining({ name: "deadApiExport" })],

@@ -141,20 +141,35 @@ const singleGlobToRegExp = (pattern: string): RegExp => {
 const matchesConcretePath = (target: string, pattern: string): boolean =>
   expandBraces(pattern).some((item) => singleGlobToRegExp(item).test(target));
 
+const matchesWildcardBranch = (branch: string, pattern: string): boolean => {
+  const minSample = branch
+    .replaceAll("**", "\uE000/\uE000")
+    .replaceAll("*", "")
+    .replaceAll("?", "\uE001");
+
+  const maxSample = branch
+    .replaceAll("**", "\uE000\uE000/\uE000\uE000")
+    .replaceAll("*", "\uE000\uE000")
+    .replaceAll("?", "\uE001");
+
+  return (
+    matchesConcretePath(minSample, pattern) &&
+    matchesConcretePath(maxSample, pattern)
+  );
+};
+
 const matchesWorkspacePattern = (target: string, pattern: string): boolean => {
   if (target === pattern) {
     return true;
   }
 
+  if (!isWildcardKey(pattern)) {
+    return false;
+  }
+
   if (isWildcardKey(target)) {
     return expandBraces(target).every((branch) =>
-      matchesConcretePath(
-        branch
-          .replaceAll("**", "seg/sub")
-          .replaceAll("*", "seg")
-          .replaceAll("?", "s"),
-        pattern
-      )
+      matchesWildcardBranch(branch, pattern)
     );
   }
 
