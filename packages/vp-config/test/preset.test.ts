@@ -313,4 +313,127 @@ describe(photon, () => {
     expect(debuggers({ ignorePatterns: ["vendor"] })).toHaveLength(1);
     expect(debuggers({ ignorePatterns: ["*.ts", "!x.ts"] })).toHaveLength(1);
   });
+
+  it("requires a description above @public outside lib packages", () => {
+    const files = {
+      "bare.ts": "/** @public */\nexport const a = 1;\n",
+      "code-fence.ts":
+        "/**\n * ```ts\n * @public\n * ```\n */\nexport const a = 1;\n",
+      "described.ts":
+        "/**\n * Consumed by stacked PR #2.\n * @public\n */\nexport const a = 1;\n",
+      "empty-inline-code.ts":
+        "/**\n * ` `\n * @public\n */\nexport const a = 1;\n",
+      "inline-code.ts":
+        "/**\n * Honors `@public` and `` `@public` `` tags.\n */\nexport const a = 1;\n",
+      "inline-reason.ts":
+        "/** @public consumed by PR #2 */\nexport const a = 1;\n",
+      "multi-tag.ts": "/** @beta @public */\nexport const a = 1;\n",
+      "multiline-bare.ts": "/**\n * @public\n */\nexport const a = 1;\n",
+      "non-jsdoc.ts":
+        "/* @public */\n/*** @public ***/\n// @public\n/**\n * Uses @public/pkg.\n */\nexport const a = 1;\n",
+      "param-continuation.ts":
+        "/**\n * @param value - Input.\n *   More detail on input.\n * @public\n */\nexport const a = (value: number): number => value;\n",
+      "scoped-prose.ts":
+        "/**\n * @photon-hq/cli consumes this in PR #2.\n * @public\n */\nexport const a = 1;\n",
+      "tag-only.ts":
+        "/**\n * @public\n * @returns The value.\n */\nexport const a = (): number => 1;\n",
+      "tilde-fence.ts":
+        "/**\n * ~~~ts\n * @public\n * ~~~\n */\nexport const a = 1;\n",
+    };
+
+    const expectedMissing = [
+      "bare.ts",
+      "empty-inline-code.ts",
+      "inline-reason.ts",
+      "multi-tag.ts",
+      "multiline-bare.ts",
+      "param-continuation.ts",
+      "tag-only.ts",
+    ];
+
+    for (const type of ["service", "cli", "web"] as const) {
+      const diagnostics = report(files, { type });
+
+      expect(
+        diagnostics
+          .filter((d) => d.code === "photon-jsdoc(require-public-description)")
+          .map((d) => d.filename)
+          .toSorted()
+      ).toStrictEqual(expectedMissing);
+      expect(
+        diagnostics
+          .filter((d) => d.filename === "inline-reason.ts")
+          .map((d) => d.code)
+      ).toContain("jsdoc(empty-tags)");
+      expect(
+        diagnostics.filter(
+          (d) =>
+            (d.filename === "described.ts" ||
+              d.filename === "scoped-prose.ts") &&
+            (d.code.startsWith("jsdoc(") || d.code.startsWith("photon-jsdoc("))
+        )
+      ).toStrictEqual([]);
+    }
+
+    const libDiagnostics = report(files, { type: "lib" });
+    expect(
+      libDiagnostics.filter(
+        (d) => d.code === "photon-jsdoc(require-public-description)"
+      )
+    ).toStrictEqual([]);
+    expect(
+      libDiagnostics.filter(
+        (d) =>
+          (d.filename === "bare.ts" || d.filename === "multiline-bare.ts") &&
+          (d.code.startsWith("jsdoc(") || d.code.startsWith("photon-jsdoc("))
+      )
+    ).toStrictEqual([]);
+  });
+
+  it("scopes @public description requirements per monorepo package type", () => {
+    const bare = "/** @public */\nexport const a = 1;\n";
+
+    const flagged = (
+      files: Record<string, string>,
+      options: PhotonOptions
+    ): string[] =>
+      report(files, options)
+        .filter((d) => d.code === "photon-jsdoc(require-public-description)")
+        .map((d) => d.filename)
+        .toSorted();
+
+    expect(
+      flagged(
+        {
+          "packages/sdk/cli/src/index.ts": bare,
+          "packages/sdk/src/index.ts": bare,
+          "src/root.ts": bare,
+        },
+        {
+          packages: {
+            "packages/sdk": "lib",
+            "packages/sdk/cli": "cli",
+          },
+          type: "service",
+        }
+      )
+    ).toStrictEqual(["packages/sdk/cli/src/index.ts", "src/root.ts"]);
+
+    expect(
+      flagged(
+        {
+          "apps/api/src/index.ts": bare,
+          "apps/web/src/index.ts": bare,
+          "src/root.ts": bare,
+        },
+        {
+          packages: {
+            "apps/api": "service",
+            "apps/web": "web",
+          },
+          type: "lib",
+        }
+      )
+    ).toStrictEqual(["apps/api/src/index.ts", "apps/web/src/index.ts"]);
+  });
 });

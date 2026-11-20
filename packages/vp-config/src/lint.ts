@@ -123,6 +123,8 @@ const typeConfigs = (
         ...(type === "cli" && { "unicorn/no-process-exit": "off" }),
         ...(type !== "cli" &&
           dir !== undefined && { "unicorn/no-process-exit": "error" }),
+        "photon-jsdoc/require-public-description":
+          type === "lib" ? "off" : "error",
         ...(type === "web" && ultraciteReact.rules),
         // A package of another type under a web root turns the React rules back off.
         ...(root === "web" && type !== "web" && reactOff),
@@ -146,10 +148,13 @@ const sharedConfigs: FlatConfigItem[] = [
   ...fromOxlint("ultracite/core", ultraciteCore),
   ...fromOxlint("ultracite/vitest", ultraciteVitest),
   {
+    jsPlugins: [resolvePlugin("photon-jsdoc", "../plugins/photon-jsdoc.mjs")],
     name: "photon/base",
     rules: {
       // Restate handlers and migrations await in order on purpose (1,094 suppression comments in the pilots say so).
       "no-await-in-loop": "off",
+      // Libraries mark public API exports with bare `@public`; services, CLIs and web apps explain why an unused export stays.
+      "photon-jsdoc/require-public-description": "off",
       // `if (value)` on an optional string means "set and not empty" in our env, header and query checks.
       "typescript/strict-boolean-expressions": [
         "error",
