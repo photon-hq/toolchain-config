@@ -138,24 +138,27 @@ const singleGlobToRegExp = (pattern: string): RegExp => {
   return new RegExp(`^${source}$`);
 };
 
+const matchesConcretePath = (target: string, pattern: string): boolean =>
+  expandBraces(pattern).some((item) => singleGlobToRegExp(item).test(target));
+
 const matchesWorkspacePattern = (target: string, pattern: string): boolean => {
   if (target === pattern) {
     return true;
   }
 
   if (isWildcardKey(target)) {
-    return (
-      pattern.endsWith("/**") &&
-      matchesWorkspacePattern(
-        target.replaceAll("**", "seg").replaceAll("*", "seg"),
+    return expandBraces(target).every((branch) =>
+      matchesConcretePath(
+        branch
+          .replaceAll("**", "seg/sub")
+          .replaceAll("*", "seg")
+          .replaceAll("?", "s"),
         pattern
       )
     );
   }
 
-  return expandBraces(pattern).some((item) =>
-    singleGlobToRegExp(item).test(target)
-  );
+  return matchesConcretePath(target, pattern);
 };
 
 const expandIgnorePattern = (pattern: string): string => {

@@ -158,6 +158,8 @@ describe(knip, () => {
             ignoreDependencies: ["foo"],
             includeEntryExports: true,
           },
+          "packages/v?": { ignoreBinaries: ["env"] },
+          "packages/{api,web}/*": { ignoreBinaries: ["node"] },
         },
       }
     );
@@ -194,6 +196,15 @@ describe(knip, () => {
       "packages/strict-lib": {
         ignoreDependencies: ["foo"],
         includeEntryExports: true,
+      },
+      "packages/v?": {
+        ignoreBinaries: ["env"],
+        ignoreDependencies: ["shared-ignored"],
+        includeEntryExports: false,
+      },
+      "packages/{api,web}/*": {
+        ignoreBinaries: ["node"],
+        includeEntryExports: false,
       },
     });
   });
